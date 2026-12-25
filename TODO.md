@@ -143,7 +143,7 @@ const fn = generateFunctionDefinition()
 - ❌ Uniform blocks / `layout(std140)`
 - ✅ Assignment statements (`a = b`) — `assignment()` node exported from `index.ts` and supported by the compiler
 - ✅ Return statements (jump `return_` and value return from generator finalization)
-- ✅ Conditional statements (`if_` with `elseIfs` branches and `elseBody`)
+- ✅ Conditional statements (chainable `if_().elseIf_().else_()` API)
 - ✅ Loop statements (`for`, `while`, `do-while`)
 - ✅ `break`, `continue`, `discard`
 

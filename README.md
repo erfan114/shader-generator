@@ -147,7 +147,7 @@ The library is under active development. Here's what's implemented today:
 | **Arithmetic Operations** | `add`, `subtract`, `multiply`, `divide`, `modulo` with compile-time type promotion                 |
 | **Logical Operations**    | `and`, `or`, `not`                                                                                 |
 | **Comparison Operations** | `eq`, `neq`, `lt`, `lte`, `gt`, `gte`                                                              |
-| **Control Flow**          | `if_` (with `elseIfs` / `elseBody`), `for_`, `while_`, `do_`, `switch_`, `break_`, `continue_`, `discard_`, `return_` |
+| **Control Flow**          | `if_` with chainable `.elseIf_()` / `.else_()`, `for_`, `while_`, `do_`, `switch_`, `break_`, `continue_`, `discard_`, `return_` |
 | **Main Node**             | `main(definitionGenerator, body)` — shader entry point                                             |
 | **GLSL Type Registry**    | Complete `DATATYPE` enum (scalars, vectors, matrices, samplers)                                    |
 | **Vector/Matrix Helpers** | `vec2`, `vec3`, `vec4`, `matrix2`…`matrix4x3` constructors with flexible overloads                 |
@@ -377,9 +377,15 @@ const builder = Builder.from_generator(function* () {
   yield* if_({
     expression: gt(value({ type: DATATYPE.FLOAT, data: 0.5 }), uThreshold),
     body: function* () {
-      // body nodes
+      // if body
     },
-  });
+  })
+    .elseIf_(gt(value({ type: DATATYPE.FLOAT, data: 0.25 }), uThreshold), function* () {
+      // else-if body
+    })
+    .else_(function* () {
+      // else body
+    });
 });
 ```
 
