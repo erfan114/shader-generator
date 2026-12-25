@@ -359,7 +359,7 @@ Parser functions and datatype mappings may return `depends` (see `src/compiler/d
 - declarations: `input`, `output`, `uniform`, `function` (including `main`; named via `.as(name)`)
 - statements: variable declarations/initializers, `scope`, `assignment`, `expression_statement`, direct `call` statements
 - expressions: literals for scalars/vectors/matrices, variable/argument references, arithmetic (`+ - * / %`), logical (`&& || !`), comparisons (`== != < <= > >=`), assignment expressions, function calls
-- control flow: `if`, `for` (with loop-variable injection), `while`, `do ... while`, `switch/case/default`
+- control flow: `if / else if / else`, `for` (with loop-variable injection), `while`, `do ... while`, `switch/case/default`
 - jumps: `break`, `continue`, `discard`, `return` (plus value returns from generator finalizers)
 
 ### GLSL 1.00 Compiler (`GLSL100Compiler`)
@@ -388,7 +388,6 @@ Uses the same parser and emitter with the GLSL ES 3.00 maps:
 ### What's Missing in Compiler Layer
 
 - `#version` / shader preamble emission
-- `else` / `else if` branches (only plain `if_` is represented)
 - Precision and interpolation qualifiers (`highp`, `mediump`, `lowp`, `flat`, `smooth`, `centroid`)
 - Array types, `struct` definitions, `const` declarations and uniform blocks / `layout(std140)`
 - Built-in function wrappers (`texture()` / `texture2D()`, `normalize()`, `dot()`, `sin()`, …)

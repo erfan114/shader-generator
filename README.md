@@ -147,8 +147,7 @@ The library is under active development. Here's what's implemented today:
 | **Arithmetic Operations** | `add`, `subtract`, `multiply`, `divide`, `modulo` with compile-time type promotion                 |
 | **Logical Operations**    | `and`, `or`, `not`                                                                                 |
 | **Comparison Operations** | `eq`, `neq`, `lt`, `lte`, `gt`, `gte`                                                              |
-| **Control Flow**          | `if_`, `for_`, `while_`, `do_`, `switch_`                                                          |
-| **Jump Statements**       | `break_`, `continue_`, `discard_`, `return_`                                                       |
+| **Control Flow**          | `if_` (with `elseIfs` / `elseBody`), `for_`, `while_`, `do_`, `switch_`, `break_`, `continue_`, `discard_`, `return_` |
 | **Main Node**             | `main(definitionGenerator, body)` — shader entry point                                             |
 | **GLSL Type Registry**    | Complete `DATATYPE` enum (scalars, vectors, matrices, samplers)                                    |
 | **Vector/Matrix Helpers** | `vec2`, `vec3`, `vec4`, `matrix2`…`matrix4x3` constructors with flexible overloads                 |
@@ -163,7 +162,6 @@ The library is under active development. Here's what's implemented today:
 | Feature                                | Status                                                                         |
 | -------------------------------------- | ------------------------------------------------------------------------------ |
 | **Operation Runtime Validation**       | Type promotion works at compile-time; runtime operand validation not yet added |
-| **Conditional else / else-if**         | `if_` is supported, but there is no `else` branch node yet                     |
 | **GLSL 1.00 Emulation**                | GLSL 3.00-only types/datatypes have mappings, but behavioral emulation for GLSL 1.00 is not complete |
 | **Struct Types**                       | Not yet supported — no struct datatype or node factory                          |
 | **Array Types**                        | Not yet supported                                                              |

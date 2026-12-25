@@ -121,7 +121,7 @@ const fn = generateFunctionDefinition()
 - ✅ Parser functions — declarations, variables, expressions, assignments, expression statements, function calls, control flow, jumps, scopes, functions
 - ✅ Dependency collection — parser and datatype dependencies are collected per compile, deduplicated and emitted before generated code
 - ✅ GLSL type name mapping for all `DATATYPE` values in both 1.00 and 3.00 compilers
-- ✅ Emit source code for: function bodies, variable declarations with assignments, operations, expression statements, assignments, function calls, control flow (if/for/while/do/switch), jump statements, return statements
+- ✅ Emit source code for: function bodies, variable declarations with assignments, operations, expression statements, assignments, function calls, control flow (if/else-if/else, for/while/do/switch), jump statements, return statements
 
 ## Additional GLSL Features
 
@@ -143,7 +143,7 @@ const fn = generateFunctionDefinition()
 - ❌ Uniform blocks / `layout(std140)`
 - ✅ Assignment statements (`a = b`) — `assignment()` node exported from `index.ts` and supported by the compiler
 - ✅ Return statements (jump `return_` and value return from generator finalization)
-- 🚧 Conditional statements — `if_` implemented; `else` / `else if` branches not yet represented
+- ✅ Conditional statements (`if_` with `elseIfs` branches and `elseBody`)
 - ✅ Loop statements (`for`, `while`, `do-while`)
 - ✅ `break`, `continue`, `discard`
 
@@ -170,6 +170,7 @@ const fn = generateFunctionDefinition()
 - ✅ `tests/structures/matrix4x2.test.ts` — `matrix4x2()` factory from `vec2` rows and scalars
 - ✅ `tests/structures/matrix4x3.test.ts` — `matrix4x3()` factory from `vec3` rows and scalars
 - ✅ `tests/builder/scope.test.ts` — scope node tests
+- ✅ `tests/builder/control-flow/if.test.ts` — conditional node with else-if branches and else body
 - ✅ `tests/builder/assignment.test.ts` — call, expression statement, assignment nodes and function naming
 - ✅ `tests/compiler/statements.test.ts` — compiled GLSL output for assignments, expression statements, and function calls (GLSL 1.00 & 3.00)
 - ✅ `tests/compiler/dependencies.test.ts` — parser/datatype dependency emission, deduplication and per-compile reset
