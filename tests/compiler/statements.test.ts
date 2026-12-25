@@ -2,16 +2,22 @@ import { describe, expect, it } from "vitest";
 
 import {
   assignment,
+  break_,
   Builder,
   call,
+  continue_,
   DATATYPE,
+  discard_,
   expressionStatement,
   fn,
   GLSL100Compiler,
   GLSL300Compiler,
+  if_,
   main,
+  return_,
   value,
   variable,
+  while_,
 } from "@/index.js";
 
 describe("Statement compilation", () => {
@@ -107,5 +113,55 @@ describe("Statement compilation", () => {
     expect(builder.compile(GLSL300Compiler)).toBe(
       ["void main() {", "    sin(1.0);", "}"].join("\n"),
     );
+  });
+
+  it("should compile jump statements exported from the package entry point", () => {
+    const builder = Builder.from_generator(function* () {
+      return main(
+        (definition) => definition,
+        function* () {
+          yield* while_({
+            expression: value({ type: DATATYPE.BOOL, data: true }),
+            body: function* () {
+              yield* break_();
+            },
+          });
+
+          yield* while_({
+            expression: value({ type: DATATYPE.BOOL, data: true }),
+            body: function* () {
+              yield* continue_();
+            },
+          });
+
+          yield* if_({
+            expression: value({ type: DATATYPE.BOOL, data: true }),
+            body: function* () {
+              yield* discard_();
+            },
+          });
+
+          yield* return_();
+        },
+      );
+    });
+
+    const expected = [
+      "void main() {",
+      "    while (true) {",
+      "        break;",
+      "    }",
+      "    while (true) {",
+      "        continue;",
+      "    }",
+      "    if (true) {",
+      "        discard;",
+      "    }",
+      "    return;",
+      "}",
+    ].join("\n");
+
+    expect(builder.compile(GLSL300Compiler)).toBe(expected);
+    expect(builder.compile(GLSL100Compiler)).toBe(expected);
   });
 });

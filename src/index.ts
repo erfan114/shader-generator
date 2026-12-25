@@ -40,6 +40,12 @@ export { if_ } from "@/builder/nodes/control-flow/if.node.js";
 export { switch_ } from "@/builder/nodes/control-flow/switch.node.js";
 export { while_ } from "@/builder/nodes/control-flow/while.node.js";
 
+// Jump nodes
+export { break_ } from "@/builder/nodes/jump/break.node.js";
+export { continue_ } from "@/builder/nodes/jump/continue.node.js";
+export { discard_ } from "@/builder/nodes/jump/discard.node.js";
+export { return_ } from "@/builder/nodes/jump/return.node.js";
+
 // Comparison nodes
 export { eq } from "@/builder/nodes/comparison/eq.node.js";
 export { gt } from "@/builder/nodes/comparison/gt.node.js";
