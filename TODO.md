@@ -119,6 +119,7 @@ const fn = generateFunctionDefinition()
 - ✅ GLSL 1.00 compiler (`GLSL100Compiler`) — full core codegen with `attribute`/`varying` keywords
 - ✅ GLSL 3.00 compiler (`GLSL300Compiler`) — full core codegen with `in`/`out` keywords
 - ✅ Parser functions — declarations, variables, expressions, assignments, expression statements, function calls, control flow, jumps, scopes, functions
+- ✅ Dependency collection — parser and datatype dependencies are collected per compile, deduplicated and emitted before generated code
 - ✅ GLSL type name mapping for all `DATATYPE` values in both 1.00 and 3.00 compilers
 - ✅ Emit source code for: function bodies, variable declarations with assignments, operations, expression statements, assignments, function calls, control flow (if/for/while/do/switch), jump statements, return statements
 
@@ -170,5 +171,6 @@ const fn = generateFunctionDefinition()
 - ✅ `tests/builder/scope.test.ts` — scope node tests
 - ✅ `tests/builder/assignment.test.ts` — call, expression statement, assignment nodes and function naming
 - ✅ `tests/compiler/statements.test.ts` — compiled GLSL output for assignments, expression statements, and function calls (GLSL 1.00 & 3.00)
+- ✅ `tests/compiler/dependencies.test.ts` — parser/datatype dependency emission, deduplication and per-compile reset
 - ❌ Add comprehensive compiler output tests (snapshot tests for generated GLSL)
 - ❌ Add comprehensive builder integration tests (full shader generation)

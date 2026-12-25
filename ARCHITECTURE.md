@@ -312,35 +312,49 @@ Example: `AdditiveCombination<FLOAT, VEC3>` resolves to `VEC3` at compile time. 
 
 ### Compiler Factory
 
-`createCompiler()` (`src/compiler/compiler.ts`) builds a compiler from keyword and datatype handlers. A single `CompilerContext` holds the parser registry, name tracker and handler wrappers:
+`createCompiler()` (`src/compiler/compiler.ts`) builds a compiler from keyword and datatype handlers, with optional parser overrides. A single `CompilerContext` holds the parser registry, name tracker, dependency collector and handler wrappers:
 
 ```ts
 export type CompilerFactoryOptions = {
   handlers: CompilerContextHandlers;
+  parser?: Partial<Parser>;
 };
 
 export function createCompiler(options: CompilerFactoryOptions): Compiler {
+  const dependencies = new DependencyCollector();
   const context: CompilerContext = {
-    parser: PARSER,
+    parser: { ...PARSER, ...(options.parser ?? {}) },
     parseKeyword: options.handlers.keywordParser,
-    parseDatatype: (datatype) =>
-      options.handlers.datatypeParser(datatype).value,
+    parseDatatype: (datatype) => {
+      const parsed = options.handlers.datatypeParser(datatype);
+      dependencies.add(parsed.depends);
+      return parsed.value;
+    },
     names: new CompilerNames(),
+    dependencies,
   };
 
   return {
     compile: (nodes) => {
       const emitter = new SourceEmitter();
+      const requests = [];
+      dependencies.clear();
       for (const node of nodes) {
-        emitter.process(generateEmitterRequest(node).request);
+        requests.push(...runParser(context, node).request);
       }
+      for (const dependency of dependencies.collect()) {
+        emitter.process(dependency.requests);
+      }
+      emitter.process(requests);
       return emitter.toString();
     },
   };
 }
 ```
 
-`compile()` walks the top-level `BuilderNodes`, parses each node into `SourceEmitterRequest`s (`line`, `block`, `append`), feeds them to the indentation-aware `SourceEmitter`, and returns the final GLSL string. The shared `PARSER` implementation in `compiler.ts` handles:
+`compile()` walks the top-level `BuilderNodes`, parses each node into `SourceEmitterRequest`s (`line`, `block`, `append`), feeds them to the indentation-aware `SourceEmitter`, and returns the final GLSL string.
+
+Parser functions and datatype mappings may return `depends` (see `src/compiler/dependency.ts`). Dependencies returned anywhere while parsing — including nested statements inside functions and control flow — are collected by object identity, deduplicated and emitted before the generated code that uses them. The collector is reset for each `compile()` call. The shared `PARSER` implementation in `compiler.ts` handles:
 
 - declarations: `input`, `output`, `uniform`, `function` (including `main`; named via `.as(name)`)
 - statements: variable declarations/initializers, `scope`, `assignment`, `expression_statement`, direct `call` statements
