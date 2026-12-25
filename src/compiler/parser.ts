@@ -17,6 +17,22 @@ import type { ScopeNode } from "@/builder/nodes/scope.node.js";
 import type { BuilderNode } from "@/builder/node.js";
 import type { SourceEmitterRequests } from "./emitter.js";
 import type { Dependent } from "./dependency.js";
+import type { AdditionNode } from "@/builder/nodes/operations/addition.node.js";
+import type { SubtractionNode } from "@/builder/nodes/operations/subtraction.node.js";
+import type { MultiplicationNode } from "@/builder/nodes/operations/multiplication.node.js";
+import type { DivisionNode } from "@/builder/nodes/operations/division.node.js";
+import type { ModulusNode } from "@/builder/nodes/operations/modulus.node.js";
+import type { AndNode } from "@/builder/nodes/logical/and.node.js";
+import type { OrNode } from "@/builder/nodes/logical/or.node.js";
+import type { NotNode } from "@/builder/nodes/logical/not.node.js";
+import type { EqNode } from "@/builder/nodes/comparison/eq.node.js";
+import type { NeqNode } from "@/builder/nodes/comparison/neq.node.js";
+import type { LtNode } from "@/builder/nodes/comparison/lt.node.js";
+import type { LteNode } from "@/builder/nodes/comparison/lte.node.js";
+import type { GtNode } from "@/builder/nodes/comparison/gt.node.js";
+import type { GteNode } from "@/builder/nodes/comparison/gte.node.js";
+import type { ValueNode } from "@/builder/nodes/value.node.js";
+import type { AssignmentNode } from "@/builder/nodes/assignment.node.js";
 
 type ParserFieldsMap = {
   input: InputNode;
@@ -34,6 +50,22 @@ type ParserFieldsMap = {
   discard: DiscardNode;
   return: ReturnNode;
   scope: ScopeNode;
+  addition: AdditionNode;
+  subtraction: SubtractionNode;
+  multiplication: MultiplicationNode;
+  division: DivisionNode;
+  modulus: ModulusNode;
+  and: AndNode;
+  or: OrNode;
+  not: NotNode;
+  eq: EqNode;
+  neq: NeqNode;
+  lt: LtNode;
+  lte: LteNode;
+  gt: GtNode;
+  gte: GteNode;
+  value: ValueNode;
+  assignment: AssignmentNode;
 };
 
 export type ParserFunctionReturn = Dependent<{
