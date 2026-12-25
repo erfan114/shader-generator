@@ -12,18 +12,25 @@ export type BuilderNode<
   Data = unknown,
   Methods = unknown,
 > = BuilderNodeOptions<Kind, Data, Methods> & {
-  [Symbol.iterator](): Generator<BuilderNode<Kind, Data>, Data, Data>;
+  [Symbol.iterator](): Generator<
+    BuilderNode<Kind, Data, Methods>,
+    BuilderNode<Kind, Data, Methods>,
+    unknown
+  >;
 };
 
 export function builderNode<Kind extends string, Data, Methods>(
   options: BuilderNodeOptions<Kind, Data, Methods>,
 ): BuilderNode<Kind, Data, Methods> {
-  return {
-    ...options,
-    *[Symbol.iterator]() {
-      return yield this;
-    },
+  const node = { ...options } as BuilderNode<Kind, Data, Methods>;
+
+  node[Symbol.iterator] = function* () {
+    yield node;
+
+    return node;
   };
+
+  return node;
 }
 
 export function isBuilderNode(value: unknown): value is BuilderNode {
