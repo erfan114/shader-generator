@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { scope, SCOPE_KIND } from "@/builder/nodes/scope.node.js";
 import { isBuilderNode } from "@/builder/node.js";
 import type { ValueDatatype } from "@/builder/nodes/value.node.js";
+import { value } from "@/builder/nodes/value.node.js";
 import { DATATYPE } from "@/types.js";
 
 describe("Scope", () => {
@@ -40,7 +41,7 @@ describe("Scope", () => {
 
   it("should support a value return type", () => {
     const myScope = scope<ValueDatatype>(function* () {
-      return DATATYPE.FLOAT;
+      return value({ type: DATATYPE.FLOAT, data: 1 });
     });
 
     expect(myScope.data.body).toBeTypeOf("function");
