@@ -15,7 +15,7 @@ export function createDependency(
 
 // * UTILITY
 export type Dependent<T> = T & {
-  depends?: Dependency[];
+  depends?: readonly Dependency[];
 };
 
 /**

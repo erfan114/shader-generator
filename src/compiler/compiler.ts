@@ -8,15 +8,20 @@ import type { BooleanExpression } from "@/builder/nodes/logical/common.js";
 import type { LogicalNode } from "@/builder/nodes/logical/common.js";
 import type { NotNode } from "@/builder/nodes/logical/not.node.js";
 import type { ComparisonNode } from "@/builder/nodes/comparison/common.js";
-import type { VariableNode } from "@/builder/nodes/variable.node.js";
-import type { ValueDatatype, ValueNode } from "@/builder/nodes/value.node.js";
-import { variable } from "@/builder/nodes/variable.node.js";
+import { VALUE_KIND, type ValueDatatype, type ValueNode } from "@/builder/nodes/value.node.js";
+import { VARIABLE_KIND, variable, type VariableNode } from "@/builder/nodes/variable.node.js";
 import { isMainNode } from "@/builder/nodes/main.node.js";
 import type { ScopeBodyYield } from "@/builder/nodes/scope.node.js";
 import type { ForNodeInit } from "@/builder/nodes/control-flow/for.node.js";
 import type { OperationNode } from "@/builder/nodes/operations/common.js";
 
 import type { CompilerContext, CompilerContextHandlers } from "./context.js";
+import {
+  flattenValue,
+  formatDefaultScalar,
+  getScalarKind,
+  isScalarDatatype,
+} from "./common.js";
 import {
   emitAppend,
   emitBlock,
@@ -66,71 +71,7 @@ type ConcreteForData = {
 };
 
 // * EXPRESSION HELPERS
-function isScalarDatatype(type: ValueDatatype): boolean {
-  return (
-    type === DATATYPE.FLOAT ||
-    type === DATATYPE.INT ||
-    type === DATATYPE.UINT ||
-    type === DATATYPE.BOOL
-  );
-}
-
-type ScalarKind = "float" | "int" | "uint" | "bool";
-
-function getScalarKind(type: ValueDatatype): ScalarKind {
-  switch (type) {
-    case DATATYPE.BOOL:
-    case DATATYPE.BOOL_VEC2:
-    case DATATYPE.BOOL_VEC3:
-    case DATATYPE.BOOL_VEC4:
-      return "bool";
-
-    case DATATYPE.INT:
-    case DATATYPE.INT_VEC2:
-    case DATATYPE.INT_VEC3:
-    case DATATYPE.INT_VEC4:
-      return "int";
-
-    case DATATYPE.UINT:
-    case DATATYPE.UINT_VEC2:
-    case DATATYPE.UINT_VEC3:
-    case DATATYPE.UINT_VEC4:
-      return "uint";
-
-    default:
-      return "float";
-  }
-}
-
-function formatPrimitive(kind: ScalarKind, value: unknown): string {
-  if (typeof value === "boolean") {
-    return value ? "true" : "false";
-  }
-
-  if (typeof value === "number") {
-    if (kind === "float") {
-      return Number.isInteger(value) ? value.toFixed(1) : String(value);
-    }
-
-    if (kind === "uint") {
-      return `${value}u`;
-    }
-
-    return String(value);
-  }
-
-  return String(value);
-}
-
-function flattenValue(value: unknown): unknown[] {
-  if (Array.isArray(value)) {
-    return value.flatMap((entry) => flattenValue(entry));
-  }
-
-  return [value];
-}
-
-function formatValue(
+function formatDatatypeValue(
   context: CompilerContext,
   type: ValueDatatype,
   value: unknown,
@@ -138,18 +79,255 @@ function formatValue(
   const kind = getScalarKind(type);
 
   if (isScalarDatatype(type)) {
-    return formatPrimitive(kind, value);
+    return context.formatScalar(kind, value);
+  }
+
+  const datatypeName = context.parseDatatype(type);
+  const formatted = context.formatValue?.(type, value);
+
+  if (formatted !== undefined) {
+    return formatted;
   }
 
   const elements = flattenValue(value).map((entry) =>
-    formatPrimitive(kind, entry),
+    context.formatScalar(kind, entry),
   );
 
-  return `${context.parseDatatype(type)}(${elements.join(", ")})`;
+  return `${datatypeName}(${elements.join(", ")})`;
 }
 
 function parseValue(context: CompilerContext, node: ValueNode): string {
-  return formatValue(context, node.data.type, node.data.data);
+  return formatDatatypeValue(context, node.data.type, node.data.data);
+}
+
+type ArithmeticScalarKind = "float" | "int" | "uint";
+type NumericVectorWidth = 0 | 2 | 3 | 4;
+
+type NumericOperand = {
+  kind: ArithmeticScalarKind;
+  width: NumericVectorWidth;
+};
+
+function isMatrixDatatype(type: ValueDatatype): boolean {
+  switch (type) {
+    case DATATYPE.MATRIX2:
+    case DATATYPE.MATRIX3:
+    case DATATYPE.MATRIX4:
+    case DATATYPE.MATRIX2x3:
+    case DATATYPE.MATRIX2x4:
+    case DATATYPE.MATRIX3x2:
+    case DATATYPE.MATRIX3x4:
+    case DATATYPE.MATRIX4x2:
+    case DATATYPE.MATRIX4x3:
+      return true;
+
+    default:
+      return false;
+  }
+}
+
+function getNumericOperand(type: ValueDatatype): NumericOperand | undefined {
+  switch (type) {
+    case DATATYPE.FLOAT:
+      return { kind: "float", width: 0 };
+    case DATATYPE.VEC2:
+      return { kind: "float", width: 2 };
+    case DATATYPE.VEC3:
+      return { kind: "float", width: 3 };
+    case DATATYPE.VEC4:
+      return { kind: "float", width: 4 };
+
+    case DATATYPE.INT:
+      return { kind: "int", width: 0 };
+    case DATATYPE.INT_VEC2:
+      return { kind: "int", width: 2 };
+    case DATATYPE.INT_VEC3:
+      return { kind: "int", width: 3 };
+    case DATATYPE.INT_VEC4:
+      return { kind: "int", width: 4 };
+
+    case DATATYPE.UINT:
+      return { kind: "uint", width: 0 };
+    case DATATYPE.UINT_VEC2:
+      return { kind: "uint", width: 2 };
+    case DATATYPE.UINT_VEC3:
+      return { kind: "uint", width: 3 };
+    case DATATYPE.UINT_VEC4:
+      return { kind: "uint", width: 4 };
+
+    default:
+      return undefined;
+  }
+}
+
+function getArithmeticDatatype(
+  kind: ArithmeticScalarKind,
+  width: NumericVectorWidth,
+): ValueDatatype {
+  switch (width) {
+    case 0:
+      return kind === "float"
+        ? DATATYPE.FLOAT
+        : kind === "uint"
+          ? DATATYPE.UINT
+          : DATATYPE.INT;
+    case 2:
+      return kind === "float"
+        ? DATATYPE.VEC2
+        : kind === "uint"
+          ? DATATYPE.UINT_VEC2
+          : DATATYPE.INT_VEC2;
+    case 3:
+      return kind === "float"
+        ? DATATYPE.VEC3
+        : kind === "uint"
+          ? DATATYPE.UINT_VEC3
+          : DATATYPE.INT_VEC3;
+    case 4:
+      return kind === "float"
+        ? DATATYPE.VEC4
+        : kind === "uint"
+          ? DATATYPE.UINT_VEC4
+          : DATATYPE.INT_VEC4;
+  }
+}
+
+function inferArithmeticDatatype(
+  left: ValueDatatype,
+  right: ValueDatatype,
+): ValueDatatype | undefined {
+  const leftMatrix = isMatrixDatatype(left);
+  const rightMatrix = isMatrixDatatype(right);
+
+  if (leftMatrix || rightMatrix) {
+    if (leftMatrix && rightMatrix) {
+      return left === right ? left : undefined;
+    }
+
+    const scalarOperand = getNumericOperand(leftMatrix ? right : left);
+
+    return scalarOperand?.width === 0
+      ? leftMatrix
+        ? left
+        : right
+      : undefined;
+  }
+
+  const leftOperand = getNumericOperand(left);
+  const rightOperand = getNumericOperand(right);
+
+  if (!leftOperand || !rightOperand) {
+    return undefined;
+  }
+
+  if (
+    leftOperand.width !== 0 &&
+    rightOperand.width !== 0 &&
+    leftOperand.width !== rightOperand.width
+  ) {
+    return undefined;
+  }
+
+  const kind =
+    leftOperand.kind === "float" || rightOperand.kind === "float"
+      ? "float"
+      : leftOperand.kind === "uint" || rightOperand.kind === "uint"
+        ? "uint"
+        : "int";
+  const width =
+    leftOperand.width === 0 ? rightOperand.width : leftOperand.width;
+
+  return getArithmeticDatatype(kind, width);
+}
+
+function inferModulusDatatype(
+  left: ValueDatatype,
+  right: ValueDatatype,
+): ValueDatatype | undefined {
+  const leftOperand = getNumericOperand(left);
+  const rightOperand = getNumericOperand(right);
+
+  if (
+    !leftOperand ||
+    !rightOperand ||
+    leftOperand.kind === "float" ||
+    rightOperand.kind === "float"
+  ) {
+    return undefined;
+  }
+
+  if (
+    leftOperand.width !== 0 &&
+    rightOperand.width !== 0 &&
+    leftOperand.width !== rightOperand.width
+  ) {
+    return undefined;
+  }
+
+  const kind =
+    leftOperand.kind === "uint" || rightOperand.kind === "uint"
+      ? "uint"
+      : "int";
+  const width =
+    leftOperand.width === 0 ? rightOperand.width : leftOperand.width;
+
+  return getArithmeticDatatype(kind, width);
+}
+
+function getExpressionDatatype(node: BuilderNode): ValueDatatype | undefined {
+  switch (node.kind) {
+    case "value":
+      return (node as ValueNode).data.type;
+
+    case "variable":
+      return (node as VariableNode).data.type;
+
+    case "argument":
+      return (node as ArgumentNode).data.type as ValueDatatype;
+
+    case "addition":
+    case "subtraction":
+    case "multiplication":
+    case "division":
+    case "modulus": {
+      const operation = node as BinaryOperationNode;
+      const left = getExpressionDatatype(operation.data.left);
+      const right = getExpressionDatatype(operation.data.right);
+
+      if (left === undefined || right === undefined) {
+        return undefined;
+      }
+
+      return node.kind === "modulus"
+        ? inferModulusDatatype(left, right)
+        : inferArithmeticDatatype(left, right);
+    }
+
+    case "comparison":
+    case "logical":
+    case "not":
+      return DATATYPE.BOOL;
+
+    case "assignment":
+      return getExpressionDatatype((node as AssignmentNode).data.left);
+
+    case "call": {
+      const callNode = node as CallNode;
+      const callee = callNode.data.callee;
+
+      if (typeof callee === "string" || callee.kind !== "function") {
+        return undefined;
+      }
+
+      const returns = (callee.data as { returns?: ValueDatatype | null })
+        .returns;
+
+      return returns ?? undefined;
+    }
+
+    default:
+      return undefined;
+  }
 }
 
 function parseBinaryOperation(
@@ -159,8 +337,15 @@ function parseBinaryOperation(
 ): string {
   const left = parseExpression(context, node.data.left);
   const right = parseExpression(context, node.data.right);
+  const formatted = context.formatBinaryOperation?.({
+    operator,
+    left,
+    right,
+    leftType: getExpressionDatatype(node.data.left),
+    rightType: getExpressionDatatype(node.data.right),
+  });
 
-  return `(${left} ${operator} ${right})`;
+  return formatted ?? `(${left} ${operator} ${right})`;
 }
 
 function parseExpression(context: CompilerContext, node: BuilderNode): string {
@@ -213,10 +398,12 @@ function parseExpression(context: CompilerContext, node: BuilderNode): string {
 
     case "comparison": {
       const comparison = node as ComparisonNode;
-      const left = parseExpression(context, comparison.data.left);
-      const right = parseExpression(context, comparison.data.right);
 
-      return `(${left} ${comparison.data.operator} ${right})`;
+      return parseBinaryOperation(
+        context,
+        comparison as unknown as BinaryOperationNode,
+        comparison.data.operator,
+      );
     }
 
     case "assignment": {
@@ -388,7 +575,7 @@ const PARSER: Parser = {
 
     const initializer = isBuilderNode(value)
       ? parseExpression(context, value)
-      : formatValue(context, node.data.type, value);
+      : formatDatatypeValue(context, node.data.type, value);
 
     return {
       request: [
@@ -594,17 +781,30 @@ const PARSER: Parser = {
 
 export function createCompiler(options: CompilerFactoryOptions): Compiler {
   const dependencies = new DependencyCollector();
+  const { handlers } = options;
+  const valueFormatter = handlers.valueFormatter;
+  const binaryOperationFormatter = handlers.binaryOperationFormatter;
 
-  const context: CompilerContext = {
+  let context: CompilerContext;
+  context = {
     parser: { ...PARSER, ...(options.parser ?? {}) },
-    parseKeyword: options.handlers.keywordParser,
+    parseKeyword: handlers.keywordParser,
     parseDatatype: (datatype) => {
-      const parsed = options.handlers.datatypeParser(datatype);
+      const parsed = handlers.datatypeParser(datatype);
 
       dependencies.add(parsed.depends);
 
       return parsed.value;
     },
+    formatScalar: (kind, value) =>
+      handlers.scalarFormatter?.(kind, value) ??
+      formatDefaultScalar(kind, value),
+    formatValue: valueFormatter
+      ? (type, value) => valueFormatter(context, type, value)
+      : undefined,
+    formatBinaryOperation: binaryOperationFormatter
+      ? (info) => binaryOperationFormatter(context, info)
+      : undefined,
     names: new CompilerNames(),
     dependencies,
   };

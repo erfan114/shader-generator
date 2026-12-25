@@ -1,9 +1,10 @@
 import {
-  SCALAR_DATATYPE,
+  BOOL_VEC_DATATYPE,
   FLOAT_VEC_DATATYPE,
   INT_VEC_DATATYPE,
+  MATRIX_DATATYPE,
+  SCALAR_DATATYPE,
   UINT_VEC_DATATYPE,
-  BOOL_VEC_DATATYPE,
 } from "@/types.js";
 
 import type { ObjectValues } from "@/helpers/object.helper.js";
@@ -24,14 +25,23 @@ export const ComparisonDatatype = {
 
 export type ComparisonDatatype = ObjectValues<typeof ComparisonDatatype>;
 
-export type ComparisonSide<Type extends ComparisonDatatype> =
+// Matrices participate in equality comparisons (== / !=), even though they
+// cannot be used with relational operators (<, <=, >, >=).
+export const EqualityDatatype = {
+  ...ComparisonDatatype,
+  ...MATRIX_DATATYPE,
+} as const;
+
+export type EqualityDatatype = ObjectValues<typeof EqualityDatatype>;
+
+export type ComparisonSide<Type extends EqualityDatatype> =
   ValueNode<Type> | VariableNode<Type>;
 
 export const COMPARISON_KIND = "comparison";
 
 export type ComparisonNodeOptions<
   Operator extends string = string,
-  Type extends ComparisonDatatype = ComparisonDatatype,
+  Type extends EqualityDatatype = EqualityDatatype,
 > = {
   operator: Operator;
   left: ComparisonSide<Type>;
@@ -40,5 +50,5 @@ export type ComparisonNodeOptions<
 
 export type ComparisonNode<
   Operator extends string = string,
-  Type extends ComparisonDatatype = ComparisonDatatype,
+  Type extends EqualityDatatype = EqualityDatatype,
 > = BuilderNode<typeof COMPARISON_KIND, ComparisonNodeOptions<Operator, Type>>;

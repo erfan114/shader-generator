@@ -1,20 +1,20 @@
 import { builderNode } from "../../node.js";
 import {
   COMPARISON_KIND,
-  type ComparisonDatatype,
+  type EqualityDatatype,
   type ComparisonNode,
   type ComparisonSide,
 } from "./common.js";
 
 export const EQUAL_OPERATOR = "==";
 
-export type EqualNode<Type extends ComparisonDatatype> = ComparisonNode<
+export type EqualNode<Type extends EqualityDatatype> = ComparisonNode<
   typeof EQUAL_OPERATOR,
   Type
 >;
 
 /** Equal comparison (`a == b`) */
-export function eq<Type extends ComparisonDatatype>(
+export function eq<Type extends EqualityDatatype>(
   left: ComparisonSide<Type>,
   right: ComparisonSide<Type>,
 ): EqualNode<Type> {
