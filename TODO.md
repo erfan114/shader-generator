@@ -126,6 +126,7 @@ const fn = generateFunctionDefinition()
 ## Additional GLSL Features
 
 - ❌ `#version` directive / shader preamble emission
+- ❌ GLSL 1.00 behavioral emulation for GLSL 3.00-only types/features (current 1.00 map emits placeholder names such as `U32` / `UVec2`)
 - ❌ Precision qualifiers (`highp`, `mediump`, `lowp`)
 - ❌ Interpolation qualifiers (`flat`, `smooth`, `centroid`)
 - ❌ Array types (`float[4]`)

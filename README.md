@@ -165,7 +165,7 @@ The library is under active development. Here's what's implemented today:
 | **Operation Runtime Validation**       | Type promotion works at compile-time; runtime operand validation not yet added |
 | **Conditional else / else-if**         | `if_` is supported, but there is no `else` branch node yet                     |
 | **GLSL 1.00 Emulation**                | GLSL 3.00-only types/datatypes have mappings, but behavioral emulation for GLSL 1.00 is not complete |
-| **Struct Types**                       | Types exist in registry but no node factories                                  |
+| **Struct Types**                       | Not yet supported — no struct datatype or node factory                          |
 | **Array Types**                        | Not yet supported                                                              |
 | **Precision/Interpolation Qualifiers** | Not yet supported                                                              |
 | **Built-in Function Wrappers**         | Not yet implemented (`texture()`, `normalize()`, `dot()`, etc.)                |
