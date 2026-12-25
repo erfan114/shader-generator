@@ -1,13 +1,36 @@
-import type { CompilerContext, CompilerContextHandlers } from "./context.js";
-import { emitBlock, emitLine, SourceEmitter } from "./emitter.js";
+import { DATATYPE } from "@/types.js";
+import { isBuilderNode, type BuilderNode } from "@/builder/node.js";
 import type { BuilderNodes } from "@/builder/builder.js";
+import type { ArgumentNode } from "@/builder/nodes/argument.node.js";
+import type { AssignmentNode } from "@/builder/nodes/assignment.node.js";
+import type { BooleanExpression } from "@/builder/nodes/logical/common.js";
+import type { LogicalNode } from "@/builder/nodes/logical/common.js";
+import type { NotNode } from "@/builder/nodes/logical/not.node.js";
+import type { ComparisonNode } from "@/builder/nodes/comparison/common.js";
+import type { VariableNode } from "@/builder/nodes/variable.node.js";
+import type { ValueDatatype, ValueNode } from "@/builder/nodes/value.node.js";
+import { variable } from "@/builder/nodes/variable.node.js";
+import { isMainNode } from "@/builder/nodes/main.node.js";
+import type { ScopeBodyYield } from "@/builder/nodes/scope.node.js";
+import type { ForNodeInit } from "@/builder/nodes/control-flow/for.node.js";
+import type { OperationNode } from "@/builder/nodes/operations/common.js";
+
+import type { CompilerContext, CompilerContextHandlers } from "./context.js";
+import {
+  emitAppend,
+  emitBlock,
+  emitLine,
+  SourceEmitter,
+  type SourceEmitterRequests,
+} from "./emitter.js";
 import { CompilerNames } from "./names.js";
 import { KEYWORD } from "./keyword.js";
-import type { Parser } from "./parser.js";
-import { createFunctionHeader, runFunctionNode } from "./helpers/function.helper.js";
-import { scope } from "@/builder/nodes/scope.node.js";
-import type { FunctionNodeReturnVariant } from "@/builder/nodes/function.node.js";
-import { NotImplementedError } from "@/errors.js";
+import type { Parser, ParserFunction } from "./parser.js";
+import {
+  createFunctionHeader,
+  runFunctionNode,
+  runGenerator,
+} from "./helpers/function.helper.js";
 
 export type CompilerFactoryOptions = {
   handlers: CompilerContextHandlers;
@@ -18,6 +41,230 @@ type CompileArgs = [nodes: BuilderNodes];
 export type Compiler = {
   compile(...args: CompileArgs): string;
 };
+
+type BinaryOperationNode = BuilderNode<
+  string,
+  { left: BuilderNode; right: BuilderNode }
+>;
+
+type LoopVariable = VariableNode<typeof DATATYPE.INT, undefined>;
+
+type ConcreteForData = {
+  init: ForNodeInit;
+  condition: (loopVariable?: LoopVariable) => BooleanExpression;
+  update: (loopVariable?: LoopVariable) => OperationNode;
+  body: (
+    loopVariable?: LoopVariable,
+  ) => Generator<ScopeBodyYield, void, unknown>;
+};
+
+// * EXPRESSION HELPERS
+function isScalarDatatype(type: ValueDatatype): boolean {
+  return (
+    type === DATATYPE.FLOAT ||
+    type === DATATYPE.INT ||
+    type === DATATYPE.UINT ||
+    type === DATATYPE.BOOL
+  );
+}
+
+type ScalarKind = "float" | "int" | "uint" | "bool";
+
+function getScalarKind(type: ValueDatatype): ScalarKind {
+  switch (type) {
+    case DATATYPE.BOOL:
+    case DATATYPE.BOOL_VEC2:
+    case DATATYPE.BOOL_VEC3:
+    case DATATYPE.BOOL_VEC4:
+      return "bool";
+
+    case DATATYPE.INT:
+    case DATATYPE.INT_VEC2:
+    case DATATYPE.INT_VEC3:
+    case DATATYPE.INT_VEC4:
+      return "int";
+
+    case DATATYPE.UINT:
+    case DATATYPE.UINT_VEC2:
+    case DATATYPE.UINT_VEC3:
+    case DATATYPE.UINT_VEC4:
+      return "uint";
+
+    default:
+      return "float";
+  }
+}
+
+function formatPrimitive(kind: ScalarKind, value: unknown): string {
+  if (typeof value === "boolean") {
+    return value ? "true" : "false";
+  }
+
+  if (typeof value === "number") {
+    if (kind === "float") {
+      return Number.isInteger(value) ? value.toFixed(1) : String(value);
+    }
+
+    if (kind === "uint") {
+      return `${value}u`;
+    }
+
+    return String(value);
+  }
+
+  return String(value);
+}
+
+function flattenValue(value: unknown): unknown[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((entry) => flattenValue(entry));
+  }
+
+  return [value];
+}
+
+function formatValue(
+  context: CompilerContext,
+  type: ValueDatatype,
+  value: unknown,
+): string {
+  const kind = getScalarKind(type);
+
+  if (isScalarDatatype(type)) {
+    return formatPrimitive(kind, value);
+  }
+
+  const elements = flattenValue(value).map((entry) =>
+    formatPrimitive(kind, entry),
+  );
+
+  return `${context.parseDatatype(type)}(${elements.join(", ")})`;
+}
+
+function parseValue(context: CompilerContext, node: ValueNode): string {
+  return formatValue(context, node.data.type, node.data.data);
+}
+
+function parseBinaryOperation(
+  context: CompilerContext,
+  node: BinaryOperationNode,
+  operator: string,
+): string {
+  const left = parseExpression(context, node.data.left);
+  const right = parseExpression(context, node.data.right);
+
+  return `(${left} ${operator} ${right})`;
+}
+
+function parseExpression(context: CompilerContext, node: BuilderNode): string {
+  switch (node.kind) {
+    case "value": {
+      return parseValue(context, node as ValueNode);
+    }
+
+    case "variable": {
+      return context.names.getName(node as VariableNode);
+    }
+
+    case "argument": {
+      return context.names.getName(node as ArgumentNode);
+    }
+
+    case "addition": {
+      return parseBinaryOperation(context, node as BinaryOperationNode, "+");
+    }
+
+    case "subtraction": {
+      return parseBinaryOperation(context, node as BinaryOperationNode, "-");
+    }
+
+    case "multiplication": {
+      return parseBinaryOperation(context, node as BinaryOperationNode, "*");
+    }
+
+    case "division": {
+      return parseBinaryOperation(context, node as BinaryOperationNode, "/");
+    }
+
+    case "modulus": {
+      return parseBinaryOperation(context, node as BinaryOperationNode, "%");
+    }
+
+    case "logical": {
+      const logical = node as LogicalNode;
+      const left = parseExpression(context, logical.data.left);
+      const right = parseExpression(context, logical.data.right);
+
+      return `(${left} ${logical.data.operator} ${right})`;
+    }
+
+    case "not": {
+      const negation = node as NotNode;
+
+      return `!(${parseExpression(context, negation.data.value)})`;
+    }
+
+    case "comparison": {
+      const comparison = node as ComparisonNode;
+      const left = parseExpression(context, comparison.data.left);
+      const right = parseExpression(context, comparison.data.right);
+
+      return `(${left} ${comparison.data.operator} ${right})`;
+    }
+
+    case "assignment": {
+      const assignment = node as AssignmentNode;
+      const left = parseExpression(context, assignment.data.left);
+      const right = parseExpression(context, assignment.data.right);
+
+      return `(${left} = ${right})`;
+    }
+
+    default: {
+      throw new Error(`Unsupported expression node: ${node.kind}`);
+    }
+  }
+}
+
+// * STATEMENT HELPERS
+function compileStatement(
+  context: CompilerContext,
+  node: BuilderNode,
+): SourceEmitterRequests {
+  const parsers = context.parser as unknown as Record<
+    string,
+    ParserFunction<BuilderNode> | undefined
+  >;
+  const parser = parsers[node.kind];
+
+  if (!parser) {
+    throw new Error(`Unhandled node: ${node.kind}`);
+  }
+
+  return parser(context, node).request;
+}
+
+function compileNodes(
+  context: CompilerContext,
+  nodes: readonly BuilderNode[],
+): SourceEmitterRequests {
+  const requests: SourceEmitterRequests = [];
+
+  for (const node of nodes) {
+    requests.push(...compileStatement(context, node));
+  }
+
+  return requests;
+}
+
+function compileBody(
+  context: CompilerContext,
+  body: () => Generator<ScopeBodyYield, void, unknown>,
+): SourceEmitterRequests {
+  const result = runGenerator(body());
+
+  return compileNodes(context, result.nodes);
+}
 
 const PARSER: Parser = {
   input: (context, node) => {
@@ -47,181 +294,174 @@ const PARSER: Parser = {
     };
   },
   uniform: (context, node) => {
+    const type = context.parseDatatype(node.data.type);
+    const name = context.names.getName(node);
+
     return {
       request: [
         emitLine({
-          content: `uniform ${context.parseDatatype(node.data.type)} ${context.names.getName(node)};`,
+          content: `uniform ${type} ${name};`,
         }),
       ],
     };
   },
   function: (context, node) => {
     const args = node.data.args.map((arg) => {
-      const name = context.names.getName(arg);
       const type = context.parseDatatype(arg.data.type);
+      const name = context.names.getName(arg);
 
       return `${type} ${name}`;
     });
 
-    const header = createFunctionHeader(args);
+    const returnType =
+      node.data.returns === null
+        ? "void"
+        : context.parseDatatype(node.data.returns);
+    const name = isMainNode(node) ? "main" : context.names.getName(node);
+    const header = `${returnType} ${name}${createFunctionHeader(args)}`;
 
-    // Process the function body
-    const functionBodyNodes = runFunctionNode(node);
-    const bodyRequests: any[] = [];
-    
-    for (const bodyNode of functionBodyNodes) {
-      const { request } = context.parser[bodyNode.kind](context, bodyNode);
-      bodyRequests.push(...request);
+    const result = runFunctionNode(node);
+    const body = compileNodes(context, result.nodes);
+
+    if (isBuilderNode(result.value) && node.data.returns !== null) {
+      body.push(
+        emitLine({
+          content: `return ${parseExpression(context, result.value)};`,
+        }),
+      );
     }
 
     return {
       request: [
         emitBlock({
           header: emitLine({ content: header }),
-          body: bodyRequests,
+          body,
         }),
       ],
     };
   },
   variable: (context, node) => {
-    const name = context.names.getName(node);
     const type = context.parseDatatype(node.data.type);
-    const declaration = `${type} ${name}`;
+    const name = context.names.getName(node);
+    const value = node.data.value;
 
-    if (node.data.value) {
-      // Handle assigned values
-      const { request } = context.parser[node.data.value.kind](context, node.data.value);
+    if (value === undefined) {
       return {
         request: [
           emitLine({
-            content: `${declaration} = ${request[0].content};`,
+            content: `${type} ${name};`,
           }),
         ],
       };
     }
 
+    const initializer = isBuilderNode(value)
+      ? parseExpression(context, value)
+      : formatValue(context, node.data.type, value);
+
     return {
       request: [
         emitLine({
-          content: `${declaration};`,
+          content: `${type} ${name} = ${initializer};`,
         }),
       ],
     };
   },
   do: (context, node) => {
-    const { request: conditionRequest } = context.parser[node.data.condition.kind](context, node.data.condition);
-    const condition = conditionRequest[0].content;
-    
-    const bodyNodes = runFunctionNode({
-      kind: "function",
-      data: {
-        args: [],
-        body: node.data.body,
-      },
-    });
-    
-    const bodyRequests: any[] = [];
-    for (const bodyNode of bodyNodes) {
-      const { request } = context.parser[bodyNode.kind](context, bodyNode);
-      bodyRequests.push(...request);
-    }
-    
+    const condition = parseExpression(context, node.data.expression);
+    const body = compileBody(context, node.data.body);
+
     return {
       request: [
-        emitLine({ content: "do {" }),
-        ...bodyRequests,
-        emitLine({ content: `} while (${condition});` }),
+        emitBlock({
+          header: emitLine({ content: "do" }),
+          body,
+        }),
+        emitAppend({ content: ` while (${condition});` }),
       ],
     };
   },
   for: (context, node) => {
-    const init = node.data.init ? context.parser[node.data.init.kind](context, node.data.init).request[0].content : "";
-    const condition = node.data.condition ? context.parser[node.data.condition.kind](context, node.data.condition).request[0].content : "";
-    const update = node.data.update ? context.parser[node.data.update.kind](context, node.data.update).request[0].content : "";
-    
-    const bodyNodes = runFunctionNode({
-      kind: "function",
-      data: {
-        args: [],
-        body: node.data.body,
-      },
-    });
-    
-    const bodyRequests: any[] = [];
-    for (const bodyNode of bodyNodes) {
-      const { request } = context.parser[bodyNode.kind](context, bodyNode);
-      bodyRequests.push(...request);
+    const data = node.data as unknown as ConcreteForData;
+    const loopVariable = data.init
+      ? variable({ type: data.init.data.type })
+      : undefined;
+
+    const callArgs: [LoopVariable?] = loopVariable ? [loopVariable] : [];
+
+    let init = "";
+
+    if (data.init && loopVariable) {
+      const type = context.parseDatatype(data.init.data.type);
+      const name = context.names.getName(loopVariable);
+      const initial = parseExpression(context, data.init);
+
+      init = `${type} ${name} = ${initial}`;
     }
-    
+
+    const condition = parseExpression(context, data.condition(...callArgs));
+    const update = parseExpression(context, data.update(...callArgs));
+    const body = compileBody(context, () => data.body(...callArgs));
+
     return {
       request: [
-        emitLine({ content: `for (${init}; ${condition}; ${update}) {` }),
-        ...bodyRequests,
-        emitLine({ content: "}" }),
+        emitBlock({
+          header: emitLine({
+            content: `for (${init}; ${condition}; ${update})`,
+          }),
+          body,
+        }),
       ],
     };
   },
   if: (context, node) => {
-    const { request: conditionRequest } = context.parser[node.data.expression.kind](context, node.data.expression);
-    const condition = conditionRequest[0].content;
-    
-    const bodyNodes = runFunctionNode({
-      kind: "function",
-      data: {
-        args: [],
-        body: node.data.body,
-      },
-    });
-    
-    const bodyRequests: any[] = [];
-    for (const bodyNode of bodyNodes) {
-      const { request } = context.parser[bodyNode.kind](context, bodyNode);
-      bodyRequests.push(...request);
-    }
-    
+    const condition = parseExpression(context, node.data.expression);
+    const body = compileBody(context, node.data.body);
+
     return {
       request: [
-        emitLine({ content: `if (${condition}) {` }),
-        ...bodyRequests,
-        emitLine({ content: "}" }),
+        emitBlock({
+          header: emitLine({ content: `if (${condition})` }),
+          body,
+        }),
       ],
     };
   },
   switch: (context, node) => {
-    const { request: expressionRequest } = context.parser[node.data.expression.kind](context, node.data.expression);
-    const expression = expressionRequest[0].content;
-    
-    // For simplicity, we'll just handle the case statements
+    const expression = parseExpression(context, node.data.expression);
+    const body: SourceEmitterRequests = [];
+
+    for (const switchCase of node.data.cases) {
+      const caseValue = parseExpression(context, switchCase.value);
+
+      body.push(emitLine({ content: `case ${caseValue}:` }));
+      body.push(...compileBody(context, switchCase.body));
+    }
+
+    if (node.data.defaultCase) {
+      body.push(emitLine({ content: "default:" }));
+      body.push(...compileBody(context, node.data.defaultCase));
+    }
+
     return {
       request: [
-        emitLine({ content: `switch (${expression}) {` }),
-        emitLine({ content: "}" }),
+        emitBlock({
+          header: emitLine({ content: `switch (${expression})` }),
+          body,
+        }),
       ],
     };
   },
   while: (context, node) => {
-    const { request: conditionRequest } = context.parser[node.data.condition.kind](context, node.data.condition);
-    const condition = conditionRequest[0].content;
-    
-    const bodyNodes = runFunctionNode({
-      kind: "function",
-      data: {
-        args: [],
-        body: node.data.body,
-      },
-    });
-    
-    const bodyRequests: any[] = [];
-    for (const bodyNode of bodyNodes) {
-      const { request } = context.parser[bodyNode.kind](context, bodyNode);
-      bodyRequests.push(...request);
-    }
-    
+    const condition = parseExpression(context, node.data.expression);
+    const body = compileBody(context, node.data.body);
+
     return {
       request: [
-        emitLine({ content: `while (${condition}) {` }),
-        ...bodyRequests,
-        emitLine({ content: "}" }),
+        emitBlock({
+          header: emitLine({ content: `while (${condition})` }),
+          body,
+        }),
       ],
     };
   },
@@ -240,239 +480,39 @@ const PARSER: Parser = {
       request: [emitLine({ content: "discard;" })],
     };
   },
-  return: (context, node) => {
-    if (node.data.value) {
-      const { request } = context.parser[node.data.value.kind](context, node.data.value);
-      return {
-        request: [emitLine({ content: `return ${request[0].content};` })],
-      };
-    }
-    
+  return: () => {
     return {
       request: [emitLine({ content: "return;" })],
     };
   },
   scope: (context, node) => {
-    const bodyNodes = runFunctionNode({
-      kind: "function",
-      data: {
-        args: [],
-        body: node.data.body,
-      },
-    });
-    
-    const bodyRequests: any[] = [];
-    for (const bodyNode of bodyNodes) {
-      const { request } = context.parser[bodyNode.kind](context, bodyNode);
-      bodyRequests.push(...request);
+    const result = runGenerator(node.data.body());
+    const body = compileNodes(context, result.nodes);
+
+    if (isBuilderNode(result.value)) {
+      body.push(
+        emitLine({
+          content: `return ${parseExpression(context, result.value)};`,
+        }),
+      );
     }
-    
+
     return {
       request: [
         emitBlock({
-          header: emitLine({ content: "{" }),
-          body: bodyRequests,
+          body,
         }),
       ],
-    };
-  },
-  addition: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} + ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  subtraction: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} - ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  multiplication: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} * ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  division: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} / ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  modulus: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} % ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  and: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} && ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  or: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} || ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  not: (context, node) => {
-    const { request: expressionRequest } = context.parser[node.data.expression.kind](context, node.data.expression);
-    
-    return {
-      request: [
-        emitLine({
-          content: `!${expressionRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  eq: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} == ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  neq: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} != ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  lt: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} < ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  lte: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} <= ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  gt: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} > ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  gte: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
-    return {
-      request: [
-        emitLine({
-          content: `${leftRequest[0].content} >= ${rightRequest[0].content}`,
-        }),
-      ],
-    };
-  },
-  value: (context, node) => {
-    // Handle different data types for values
-    if (typeof node.data.data === 'number') {
-      return {
-        request: [emitLine({ content: node.data.data.toString() })],
-      };
-    } else if (typeof node.data.data === 'boolean') {
-      return {
-        request: [emitLine({ content: node.data.data.toString() })],
-      };
-    } else if (Array.isArray(node.data.data)) {
-      // Handle vector/matrix values
-      const values = node.data.data.map(v => v.toString());
-      return {
-        request: [emitLine({ content: `${context.parseDatatype(node.data.type)}(${values.join(', ')})` })],
-      };
-    }
-    
-    return {
-      request: [emitLine({ content: node.data.data.toString() })],
     };
   },
   assignment: (context, node) => {
-    const { request: leftRequest } = context.parser[node.data.left.kind](context, node.data.left);
-    const { request: rightRequest } = context.parser[node.data.right.kind](context, node.data.right);
-    
+    const left = parseExpression(context, node.data.left);
+    const right = parseExpression(context, node.data.right);
+
     return {
       request: [
         emitLine({
-          content: `${leftRequest[0].content} = ${rightRequest[0].content};`,
+          content: `${left} = ${right};`,
         }),
       ],
     };
@@ -510,116 +550,9 @@ export function createCompiler(options: CompilerFactoryOptions): Compiler {
         return context.parser.function(context, node);
       }
 
-      case "variable": {
-        return context.parser.variable(context, node);
-      }
-
-      case "do": {
-        return context.parser.do(context, node);
-      }
-
-      case "for": {
-        return context.parser.for(context, node);
-      }
-
-      case "if": {
-        return context.parser.if(context, node);
-      }
-
-      case "switch": {
-        return context.parser.switch(context, node);
-      }
-
-      case "while": {
-        return context.parser.while(context, node);
-      }
-
-      case "break": {
-        return context.parser.break(context, node);
-      }
-
-      case "continue": {
-        return context.parser.continue(context, node);
-      }
-
-      case "discard": {
-        return context.parser.discard(context, node);
-      }
-
-      case "return": {
-        return context.parser.return(context, node);
-      }
-
-      case "scope": {
-        return context.parser.scope(context, node);
-      }
-
-      case "addition": {
-        return context.parser.addition(context, node);
-      }
-
-      case "subtraction": {
-        return context.parser.subtraction(context, node);
-      }
-
-      case "multiplication": {
-        return context.parser.multiplication(context, node);
-      }
-
-      case "division": {
-        return context.parser.division(context, node);
-      }
-
-      case "modulus": {
-        return context.parser.modulus(context, node);
-      }
-
-      case "and": {
-        return context.parser.and(context, node);
-      }
-
-      case "or": {
-        return context.parser.or(context, node);
-      }
-
-      case "not": {
-        return context.parser.not(context, node);
-      }
-
-      case "eq": {
-        return context.parser.eq(context, node);
-      }
-
-      case "neq": {
-        return context.parser.neq(context, node);
-      }
-
-      case "lt": {
-        return context.parser.lt(context, node);
-      }
-
-      case "lte": {
-        return context.parser.lte(context, node);
-      }
-
-      case "gt": {
-        return context.parser.gt(context, node);
-      }
-
-      case "gte": {
-        return context.parser.gte(context, node);
-      }
-
-      case "value": {
-        return context.parser.value(context, node);
-      }
-
-      case "assignment": {
-        return context.parser.assignment(context, node);
-      }
-
-      default:
+      default: {
         throw new Error(`Unhandled node: ${node satisfies never}`);
+      }
     }
   };
 
