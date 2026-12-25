@@ -5,6 +5,22 @@ import { builderNode, type BuilderNode } from "@/builder/node.js";
 export const IF_KIND = "if";
 
 /**
+ * A single `else if` branch of a conditional statement.
+ */
+export type ElseIfBranch = {
+  /**
+   * Boolean expression that determines whether this branch is executed.
+   */
+  expression: BooleanExpression;
+
+  /**
+   * Generator containing the statements executed when the expression
+   * evaluates to `true`.
+   */
+  body: ControlFlowBody;
+};
+
+/**
  * Options used to construct a GLSL `if` statement.
  *
  * @example
@@ -13,6 +29,17 @@ export const IF_KIND = "if";
  *   expression: eq(left, right),
  *   body: function* () {
  *     // statements executed when the expression is true
+ *   },
+ *   elseIfs: [
+ *     {
+ *       expression: gt(left, right),
+ *       body: function* () {
+ *         // statements executed when the else-if expression is true
+ *       },
+ *     },
+ *   ],
+ *   elseBody: function* () {
+ *     // statements executed when no condition is true
  *   },
  * });
  * ```
@@ -30,6 +57,18 @@ export type IfNodeOptions = {
    * evaluates to `true`.
    */
   body: ControlFlowBody;
+
+  /**
+   * Optional `else if` branches evaluated in order when the initial
+   * condition is false.
+   */
+  elseIfs?: ElseIfBranch[];
+
+  /**
+   * Optional generator containing the statements executed when the initial
+   * condition and all `else if` branches evaluate to `false`.
+   */
+  elseBody?: ControlFlowBody;
 };
 
 /**
@@ -75,8 +114,23 @@ export type IfNode = BuilderNode<typeof IF_KIND, IfNodeOptions>;
  *   body: function* () {
  *     // statements executed when condition is true
  *   },
+ *   elseIfs: [
+ *     {
+ *       expression: otherCondition,
+ *       body: function* () {
+ *         // statements executed when otherCondition is true
+ *       },
+ *     },
+ *   ],
+ *   elseBody: function* () {
+ *     // statements executed when no condition is true
+ *   },
  * });
  * ```
+ *
+ * @param options - Configuration for the `if` statement.
+ * @returns A typed `if` statement node that can be yielded from a
+ * builder generator.
  */
 export function if_(options: IfNodeOptions): IfNode {
   return builderNode({

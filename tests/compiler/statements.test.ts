@@ -115,6 +115,56 @@ describe("Statement compilation", () => {
     );
   });
 
+  it("should compile if / else-if / else chains", () => {
+    const builder = Builder.from_generator(function* () {
+      return main(
+        (definition) => definition,
+        function* () {
+          yield* if_({
+            expression: value({ type: DATATYPE.BOOL, data: true }),
+            body: function* () {
+              yield* variable({ type: DATATYPE.FLOAT }).as("first");
+            },
+            elseIfs: [
+              {
+                expression: value({ type: DATATYPE.BOOL, data: false }),
+                body: function* () {
+                  yield* variable({ type: DATATYPE.FLOAT }).as("second");
+                },
+              },
+              {
+                expression: value({ type: DATATYPE.BOOL, data: true }),
+                body: function* () {
+                  yield* variable({ type: DATATYPE.FLOAT }).as("third");
+                },
+              },
+            ],
+            elseBody: function* () {
+              yield* variable({ type: DATATYPE.FLOAT }).as("fallback");
+            },
+          });
+        },
+      );
+    });
+
+    const expected = [
+      "void main() {",
+      "    if (true) {",
+      "        float first;",
+      "    } else if (false) {",
+      "        float second;",
+      "    } else if (true) {",
+      "        float third;",
+      "    } else {",
+      "        float fallback;",
+      "    }",
+      "}",
+    ].join("\n");
+
+    expect(builder.compile(GLSL300Compiler)).toBe(expected);
+    expect(builder.compile(GLSL100Compiler)).toBe(expected);
+  });
+
   it("should compile jump statements exported from the package entry point", () => {
     const builder = Builder.from_generator(function* () {
       return main(

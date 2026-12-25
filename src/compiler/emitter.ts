@@ -11,6 +11,11 @@ type SourceEmitterAppendRequest = SourceEmitterRequestTag<"append"> & {
 type SourceEmitterBlockRequest = SourceEmitterRequestTag<"block"> & {
   header?: SourceEmitterLineRequest;
   body: SourceEmitterRequests;
+  /**
+   * Appends the block header to the previous line instead of starting a new
+   * one, producing `} else {` and `} else if (condition) {` continuations.
+   */
+  continuation?: boolean;
 };
 
 export type SourceEmitterRequest =
@@ -65,7 +70,12 @@ export class SourceEmitter {
     data: SourceEmitterRequestData<SourceEmitterBlockRequest>,
   ): void {
     if (data.header) {
-      this.line(data.header);
+      if (data.continuation) {
+        this.append({ content: ` ${data.header.content}` });
+      } else {
+        this.line(data.header);
+      }
+
       this.append({ content: " {" });
     } else {
       this.line({ content: "{" });

@@ -58,4 +58,24 @@ describe("if", () => {
 
     expect(myIf.data.expression).toBeDefined();
   });
+
+  it("should support else-if branches and an else body", () => {
+    const elseIfBody = function* () {};
+    const elseBody = function* () {};
+    const myIf = if_({
+      expression: value({ type: DATATYPE.BOOL, data: true }),
+      body: function* () {},
+      elseIfs: [
+        {
+          expression: value({ type: DATATYPE.BOOL, data: false }),
+          body: elseIfBody,
+        },
+      ],
+      elseBody,
+    });
+
+    expect(myIf.data.elseIfs).toHaveLength(1);
+    expect(myIf.data.elseIfs?.[0]?.body).toBe(elseIfBody);
+    expect(myIf.data.elseBody).toBe(elseBody);
+  });
 });

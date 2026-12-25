@@ -448,14 +448,38 @@ const PARSER: Parser = {
   if: (context, node) => {
     const condition = parseExpression(context, node.data.expression);
     const body = compileBody(context, node.data.body);
+    const request: SourceEmitterRequests = [
+      emitBlock({
+        header: emitLine({ content: `if (${condition})` }),
+        body,
+      }),
+    ];
+
+    for (const branch of node.data.elseIfs ?? []) {
+      const branchCondition = parseExpression(context, branch.expression);
+      const branchBody = compileBody(context, branch.body);
+
+      request.push(
+        emitBlock({
+          header: emitLine({ content: `else if (${branchCondition})` }),
+          body: branchBody,
+          continuation: true,
+        }),
+      );
+    }
+
+    if (node.data.elseBody) {
+      request.push(
+        emitBlock({
+          header: emitLine({ content: "else" }),
+          body: compileBody(context, node.data.elseBody),
+          continuation: true,
+        }),
+      );
+    }
 
     return {
-      request: [
-        emitBlock({
-          header: emitLine({ content: `if (${condition})` }),
-          body,
-        }),
-      ],
+      request,
     };
   },
   switch: (context, node) => {
