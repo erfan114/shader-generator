@@ -1,10 +1,12 @@
 import type { BuilderNode } from "@/builder/node.js";
 import type { AssignmentNode } from "@/builder/nodes/assignment.node.js";
+import type { CallNode } from "@/builder/nodes/call.node.js";
 import type { DoNode } from "@/builder/nodes/control-flow/do.node.js";
 import type { ForNode } from "@/builder/nodes/control-flow/for.node.js";
 import type { IfNode } from "@/builder/nodes/control-flow/if.node.js";
 import type { SwitchNode } from "@/builder/nodes/control-flow/switch.node.js";
 import type { WhileNode } from "@/builder/nodes/control-flow/while.node.js";
+import type { ExpressionStatementNode } from "@/builder/nodes/expression-statement.node.js";
 import type { FunctionNode } from "@/builder/nodes/function.node.js";
 import type { InputNode } from "@/builder/nodes/input.node.js";
 import type { BreakNode } from "@/builder/nodes/jump/break.node.js";
@@ -40,6 +42,8 @@ type ParserFieldsMap = {
   return: ReturnNode;
   scope: ScopeNode;
   assignment: AssignmentNode;
+  call: CallNode;
+  expression_statement: ExpressionStatementNode;
 };
 
 export type ParserFunctionReturn = Dependent<{

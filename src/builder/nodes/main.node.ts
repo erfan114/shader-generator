@@ -6,6 +6,7 @@ import {
   isFunctionNode,
 } from "./function.node.js";
 import type { ValueDatatype } from "./value.node.js";
+import { hasName } from "../helpers/node.helper.js";
 
 export type MainNodeReturnVariant = ValueDatatype | null;
 
@@ -20,5 +21,9 @@ export function main<Returns extends MainNodeReturnVariant>(
 }
 
 export function isMainNode(node: unknown): node is MainNode {
-  return isFunctionNode(node) && node.data.args.length === 0;
+  return (
+    isFunctionNode(node) &&
+    node.data.args.length === 0 &&
+    !hasName(node)
+  );
 }

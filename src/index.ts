@@ -9,6 +9,9 @@ export { GLSL300Compiler } from "@/compiler/GLSL300.compiler.js";
 export { DATATYPE } from "@/types.js";
 
 // Nodes
+export { assignment } from "@/builder/nodes/assignment.node.js";
+export { call } from "@/builder/nodes/call.node.js";
+export { expressionStatement } from "@/builder/nodes/expression-statement.node.js";
 export { fn } from "@/builder/nodes/function.node.js";
 export { input } from "@/builder/nodes/input.node.js";
 export { main } from "@/builder/nodes/main.node.js";

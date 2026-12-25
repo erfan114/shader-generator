@@ -80,10 +80,26 @@ export type FunctionNodeStates = Partial<{
   name: string;
 }>;
 
+export type FunctionNodeData<
+  Args extends ArgumentNode[],
+  Returns extends FunctionNodeReturnVariant,
+> = FunctionNodeOptions<Args, Returns> & FunctionNodeStates;
+
+export type FunctionNodeMethods<
+  Args extends ArgumentNode[],
+  Returns extends FunctionNodeReturnVariant,
+> = {
+  as(alias: string): FunctionNode<Args, Returns>;
+};
+
 export type FunctionNode<
   Args extends ArgumentNode[] = ArgumentNode[],
   Returns extends FunctionNodeReturnVariant = FunctionNodeReturnVariant,
-> = BuilderNode<typeof FUNCTION_KIND, FunctionNodeOptions<Args, Returns>>;
+> = BuilderNode<
+  typeof FUNCTION_KIND,
+  FunctionNodeData<Args, Returns>,
+  FunctionNodeMethods<Args, Returns>
+>;
 
 export function fn<
   Args extends ArgumentNode[],
@@ -94,13 +110,30 @@ export function fn<
 ): FunctionNode<Args, Returns> {
   const definition = definitionGenerator(generateFunctionDefinition());
 
-  return builderNode({
-    kind: FUNCTION_KIND,
-    data: {
-      args: definition.args,
-      returns: definition.returns,
-      body,
-    },
+  const create = (
+    data: FunctionNodeData<Args, Returns>,
+  ): FunctionNode<Args, Returns> => {
+    return builderNode<
+      typeof FUNCTION_KIND,
+      FunctionNodeData<Args, Returns>,
+      FunctionNodeMethods<Args, Returns>
+    >({
+      kind: FUNCTION_KIND,
+      data,
+
+      as(alias) {
+        return create({
+          ...data,
+          name: alias,
+        });
+      },
+    });
+  };
+
+  return create({
+    args: definition.args,
+    returns: definition.returns,
+    body,
   });
 }
 

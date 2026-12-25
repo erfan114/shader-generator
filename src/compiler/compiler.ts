@@ -3,6 +3,7 @@ import { isBuilderNode, type BuilderNode } from "@/builder/node.js";
 import type { BuilderNodes } from "@/builder/builder.js";
 import type { ArgumentNode } from "@/builder/nodes/argument.node.js";
 import type { AssignmentNode } from "@/builder/nodes/assignment.node.js";
+import type { CallNode } from "@/builder/nodes/call.node.js";
 import type { BooleanExpression } from "@/builder/nodes/logical/common.js";
 import type { LogicalNode } from "@/builder/nodes/logical/common.js";
 import type { NotNode } from "@/builder/nodes/logical/not.node.js";
@@ -218,6 +219,19 @@ function parseExpression(context: CompilerContext, node: BuilderNode): string {
       const right = parseExpression(context, assignment.data.right);
 
       return `(${left} = ${right})`;
+    }
+
+    case "call": {
+      const callNode = node as CallNode;
+      const callee =
+        typeof callNode.data.callee === "string"
+          ? callNode.data.callee
+          : context.names.getName(callNode.data.callee);
+      const args = callNode.data.args
+        .map((arg) => parseExpression(context, arg))
+        .join(", ");
+
+      return `${callee}(${args})`;
     }
 
     default: {
@@ -513,6 +527,24 @@ const PARSER: Parser = {
       request: [
         emitLine({
           content: `${left} = ${right};`,
+        }),
+      ],
+    };
+  },
+  call: (context, node) => {
+    return {
+      request: [
+        emitLine({
+          content: `${parseExpression(context, node)};`,
+        }),
+      ],
+    };
+  },
+  expression_statement: (context, node) => {
+    return {
+      request: [
+        emitLine({
+          content: `${parseExpression(context, node.data.expression)};`,
         }),
       ],
     };
