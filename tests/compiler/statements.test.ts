@@ -125,24 +125,22 @@ describe("Statement compilation", () => {
             body: function* () {
               yield* variable({ type: DATATYPE.FLOAT }).as("first");
             },
-            elseIfs: [
-              {
-                expression: value({ type: DATATYPE.BOOL, data: false }),
-                body: function* () {
-                  yield* variable({ type: DATATYPE.FLOAT }).as("second");
-                },
+          })
+            .elseIf_(
+              value({ type: DATATYPE.BOOL, data: false }),
+              function* () {
+                yield* variable({ type: DATATYPE.FLOAT }).as("second");
               },
-              {
-                expression: value({ type: DATATYPE.BOOL, data: true }),
-                body: function* () {
-                  yield* variable({ type: DATATYPE.FLOAT }).as("third");
-                },
+            )
+            .elseIf_({
+              expression: value({ type: DATATYPE.BOOL, data: true }),
+              body: function* () {
+                yield* variable({ type: DATATYPE.FLOAT }).as("third");
               },
-            ],
-            elseBody: function* () {
+            })
+            .else_(function* () {
               yield* variable({ type: DATATYPE.FLOAT }).as("fallback");
-            },
-          });
+            });
         },
       );
     });

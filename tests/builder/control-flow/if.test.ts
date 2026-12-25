@@ -78,4 +78,30 @@ describe("if", () => {
     expect(myIf.data.elseIfs?.[0]?.body).toBe(elseIfBody);
     expect(myIf.data.elseBody).toBe(elseBody);
   });
+
+  it("should chain else-if branches and an else body", () => {
+    const firstElseIfBody = function* () {};
+    const secondElseIfBody = function* () {};
+    const elseBody = function* () {};
+    const firstExpression = value({ type: DATATYPE.BOOL, data: false });
+    const secondExpression = value({ type: DATATYPE.BOOL, data: true });
+
+    const myIf = if_({
+      expression: value({ type: DATATYPE.BOOL, data: true }),
+      body: function* () {},
+    })
+      .elseIf_(firstExpression, firstElseIfBody)
+      .elseIf_({
+        expression: secondExpression,
+        body: secondElseIfBody,
+      })
+      .else_(elseBody);
+
+    expect(myIf.kind).toBe(IF_KIND);
+    expect(myIf.data.elseIfs).toEqual([
+      { expression: firstExpression, body: firstElseIfBody },
+      { expression: secondExpression, body: secondElseIfBody },
+    ]);
+    expect(myIf.data.elseBody).toBe(elseBody);
+  });
 });

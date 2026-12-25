@@ -23,6 +23,8 @@ export type ElseIfBranch = {
 /**
  * Options used to construct a GLSL `if` statement.
  *
+ * Additional branches can also be chained with `.elseIf_()` and `.else_()`.
+ *
  * @example
  * ```ts
  * if_({
@@ -30,18 +32,13 @@ export type ElseIfBranch = {
  *   body: function* () {
  *     // statements executed when the expression is true
  *   },
- *   elseIfs: [
- *     {
- *       expression: gt(left, right),
- *       body: function* () {
- *         // statements executed when the else-if expression is true
- *       },
- *     },
- *   ],
- *   elseBody: function* () {
+ * })
+ *   .elseIf_(gt(left, right), function* () {
+ *     // statements executed when the else-if expression is true
+ *   })
+ *   .else_(function* () {
  *     // statements executed when no condition is true
- *   },
- * });
+ *   });
  * ```
  */
 export type IfNodeOptions = {
@@ -71,6 +68,23 @@ export type IfNodeOptions = {
   elseBody?: ControlFlowBody;
 };
 
+export type IfNodeMethods = {
+  /**
+   * Adds an `else if` branch to the conditional.
+   *
+   * Accepts either an `ElseIfBranch` object or a condition and body pair.
+   */
+  elseIf_: {
+    (branch: ElseIfBranch): IfNode;
+    (expression: BooleanExpression, body: ControlFlowBody): IfNode;
+  };
+
+  /**
+   * Sets the `else` branch of the conditional.
+   */
+  else_: (body: ControlFlowBody) => IfNode;
+};
+
 /**
  * A typed builder node representing a GLSL `if` statement.
  *
@@ -84,13 +98,26 @@ export type IfNodeOptions = {
  *   body: function* () {
  *     // statements executed when the condition is true
  *   },
- * });
+ * })
+ *   .elseIf_(gt(left, right), function* () {
+ *     // statements executed when the else-if condition is true
+ *   })
+ *   .else_(function* () {
+ *     // statements executed when no condition is true
+ *   });
  * ```
  */
-export type IfNode = BuilderNode<typeof IF_KIND, IfNodeOptions>;
+export type IfNode = BuilderNode<
+  typeof IF_KIND,
+  IfNodeOptions,
+  IfNodeMethods
+>;
 
 /**
  * Creates a typed builder node representing a GLSL `if` statement.
+ *
+ * Chain `.elseIf_()` to add `else if` branches and `.else_()` to add an
+ * `else` branch.
  *
  * @param options - Configuration for the `if` statement.
  * @returns A typed `if` statement node that can be yielded from a
@@ -114,27 +141,47 @@ export type IfNode = BuilderNode<typeof IF_KIND, IfNodeOptions>;
  *   body: function* () {
  *     // statements executed when condition is true
  *   },
- *   elseIfs: [
- *     {
- *       expression: otherCondition,
- *       body: function* () {
- *         // statements executed when otherCondition is true
- *       },
- *     },
- *   ],
- *   elseBody: function* () {
+ * })
+ *   .elseIf_(otherCondition, function* () {
+ *     // statements executed when otherCondition is true
+ *   })
+ *   .else_(function* () {
  *     // statements executed when no condition is true
- *   },
- * });
+ *   });
  * ```
- *
- * @param options - Configuration for the `if` statement.
- * @returns A typed `if` statement node that can be yielded from a
- * builder generator.
  */
 export function if_(options: IfNodeOptions): IfNode {
-  return builderNode({
-    kind: IF_KIND,
-    data: options,
-  });
+  const create = (data: IfNodeOptions): IfNode => {
+    return builderNode<typeof IF_KIND, IfNodeOptions, IfNodeMethods>({
+      kind: IF_KIND,
+      data,
+
+      elseIf_: (
+        expressionOrBranch: BooleanExpression | ElseIfBranch,
+        body?: ControlFlowBody,
+      ): IfNode => {
+        const branch: ElseIfBranch =
+          body === undefined
+            ? (expressionOrBranch as ElseIfBranch)
+            : {
+                expression: expressionOrBranch as BooleanExpression,
+                body,
+              };
+
+        return create({
+          ...data,
+          elseIfs: [...(data.elseIfs ?? []), branch],
+        });
+      },
+
+      else_: (body) => {
+        return create({
+          ...data,
+          elseBody: body,
+        });
+      },
+    });
+  };
+
+  return create(options);
 }
