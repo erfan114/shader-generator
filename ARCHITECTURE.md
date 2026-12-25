@@ -66,6 +66,9 @@ src/
 │       ├── scope.node.ts    ← ScopeNode + scope() factory ✅
 │       ├── value.node.ts    ← ValueNode + value(), VALUE_DATATYPE ✅
 │       ├── variable.node.ts ← VariableNode + variable() factory ✅
+│       ├── assignment.node.ts ← AssignmentNode + assignment() factory ✅
+│       ├── call.node.ts     ← CallNode + call() factory ✅
+│       ├── expression-statement.node.ts ← ExpressionStatementNode + expressionStatement() factory ✅
 │       ├── control-flow/    ← if_, for_, while_, do_, switch_ ✅
 │       ├── jump/            ← break_, continue_, discard_, return_ ✅
 │       ├── logical/         ← and, or, not ✅
@@ -276,11 +279,14 @@ flowchart LR
 | `uniform()`             | `uniform.node.ts`                  | ✅ done | `{ type }`, `.as(name)` aliasing                             |
 | `input()` / `output()`  | `input.node.ts` / `output.node.ts` | ✅ done | `.as(name)`, `.flat()` flattening                            |
 | `main()`                | `main.node.ts`                     | ✅ done | Shader entry point, requires `FunctionDefinition`            |
-| `fn()`                  | `function.node.ts`                 | ✅ done | Fluent `FunctionDefinition` with `withArg()`, `withReturn()` |
+| `fn()`                  | `function.node.ts`                 | ✅ done | Fluent `FunctionDefinition` with `withArg()`, `withReturn()`, `.as(name)` |
 | `argument()`            | `argument.node.ts`                 | ✅ done | Used by `FunctionDefinition.withArg`                         |
 | `scope()`               | `scope.node.ts`                    | ✅ done | Tracks `nodes`, `args: Set`, `variables: Set`                |
 | `value()`               | `value.node.ts`                    | ✅ done | Literal values for all `VALUE_DATATYPE`                      |
 | `variable()`            | `variable.node.ts`                 | ✅ done | `.as(name)`, `.assign(value)`                                |
+| `assignment()`          | `assignment.node.ts`               | ✅ done | Assignment statements (`left = right`)                       |
+| `expressionStatement()` | `expression-statement.node.ts`     | ✅ done | Wraps any expression as a statement                          |
+| `call()`                | `call.node.ts`                     | ✅ done | Function calls with typed arguments or raw function names    |
 | Arithmetic ops          | `operations/*.ts`                  | ✅ done | `add`, `subtract`, `multiply`, `divide`, `modulo`            |
 | Logical ops             | `logical/*.ts`                     | ✅ done | `and`, `or`, `not`                                           |
 | Comparison ops          | `comparison/*.ts`                  | ✅ done | `eq`, `neq`, `lt`, `lte`, `gt`, `gte`                        |
@@ -336,9 +342,9 @@ export function createCompiler(options: CompilerFactoryOptions): Compiler {
 
 `compile()` walks the top-level `BuilderNodes`, parses each node into `SourceEmitterRequest`s (`line`, `block`, `append`), feeds them to the indentation-aware `SourceEmitter`, and returns the final GLSL string. The shared `PARSER` implementation in `compiler.ts` handles:
 
-- declarations: `input`, `output`, `uniform`, `function` (including `main`)
-- statements: variable declarations/initializers, `scope`, `assignment`
-- expressions: literals for scalars/vectors/matrices, variable/argument references, arithmetic (`+ - * / %`), logical (`&& || !`), comparisons (`== != < <= > >=`), assignment expressions
+- declarations: `input`, `output`, `uniform`, `function` (including `main`; named via `.as(name)`)
+- statements: variable declarations/initializers, `scope`, `assignment`, `expression_statement`, direct `call` statements
+- expressions: literals for scalars/vectors/matrices, variable/argument references, arithmetic (`+ - * / %`), logical (`&& || !`), comparisons (`== != < <= > >=`), assignment expressions, function calls
 - control flow: `if`, `for` (with loop-variable injection), `while`, `do ... while`, `switch/case/default`
 - jumps: `break`, `continue`, `discard`, `return` (plus value returns from generator finalizers)
 

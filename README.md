@@ -137,11 +137,13 @@ The library is under active development. Here's what's implemented today:
 | **Node System**           | `builderNode()` factory, `[Symbol.iterator]` traversal, `BuilderNode` base type                    |
 | **Uniform Nodes**         | `uniform({ type })` factory, `.as(name)` aliasing                                                  |
 | **Input/Output Nodes**    | `input()`, `output()` factories with `.as(name)` and `.flat()` flattening                          |
-| **Function Nodes**        | `fn(definitionGenerator, body)` with fluent `FunctionDefinition` API (`withArg()`, `withReturn()`) |
+| **Function Nodes**        | `fn(definitionGenerator, body)` with fluent `FunctionDefinition` API (`withArg()`, `withReturn()`) and `.as(name)` |
 | **Argument Nodes**        | `argument()` factory (used by `FunctionDefinition`)                                                |
 | **Scope Nodes**           | `scope(body)` — local scopes with variable/argument tracking                                       |
 | **Value Nodes**           | `value({ type, data })` — literal values for all non-sampler types                                 |
 | **Variable Nodes**        | `variable()` with `.as(name)` and `.assign(value)`                                                 |
+| **Statements**            | `assignment({ left, right })` and `expressionStatement(expression)`                                |
+| **Function Calls**        | `call(fn, ...args)` / `call("name", ...args)` — expression or statement form                       |
 | **Arithmetic Operations** | `add`, `subtract`, `multiply`, `divide`, `modulo` with compile-time type promotion                 |
 | **Logical Operations**    | `and`, `or`, `not`                                                                                 |
 | **Comparison Operations** | `eq`, `neq`, `lt`, `lte`, `gt`, `gte`                                                              |
@@ -162,7 +164,6 @@ The library is under active development. Here's what's implemented today:
 | -------------------------------------- | ------------------------------------------------------------------------------ |
 | **Operation Runtime Validation**       | Type promotion works at compile-time; runtime operand validation not yet added |
 | **Conditional else / else-if**         | `if_` is supported, but there is no `else` branch node yet                     |
-| **Assignment Node API Export**         | Assignment compiler support exists, but `assignment()` is not yet exported from the package entry point |
 | **GLSL 1.00 Emulation**                | GLSL 3.00-only types/datatypes have mappings, but behavioral emulation for GLSL 1.00 is not complete |
 | **Struct Types**                       | Types exist in registry but no node factories                                  |
 | **Array Types**                        | Not yet supported                                                              |
@@ -489,6 +490,9 @@ src/
 │       ├── scope.node.ts    ← scope()
 │       ├── value.node.ts    ← value(), VALUE_DATATYPE
 │       ├── variable.node.ts ← variable()
+│       ├── assignment.node.ts ← assignment()
+│       ├── call.node.ts     ← call()
+│       ├── expression-statement.node.ts ← expressionStatement()
 │       ├── control-flow/    ← if_, for_, while_, do_, switch_
 │       ├── logical/         ← and, or, not
 │       ├── comparison/      ← eq, neq, lt, lte, gt, gte

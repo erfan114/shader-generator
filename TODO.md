@@ -118,9 +118,9 @@ const fn = generateFunctionDefinition()
 - ✅ `Compiler` type with `compile(nodes): string`
 - ✅ GLSL 1.00 compiler (`GLSL100Compiler`) — full core codegen with `attribute`/`varying` keywords
 - ✅ GLSL 3.00 compiler (`GLSL300Compiler`) — full core codegen with `in`/`out` keywords
-- ✅ Parser functions — declarations, variables, expressions, assignments, control flow, jumps, scopes, functions
+- ✅ Parser functions — declarations, variables, expressions, assignments, expression statements, function calls, control flow, jumps, scopes, functions
 - ✅ GLSL type name mapping for all `DATATYPE` values in both 1.00 and 3.00 compilers
-- ✅ Emit source code for: function bodies, variable declarations with assignments, operations, control flow (if/for/while/do/switch), jump statements, assignments, return statements
+- ✅ Emit source code for: function bodies, variable declarations with assignments, operations, expression statements, assignments, function calls, control flow (if/for/while/do/switch), jump statements, return statements
 
 ## Additional GLSL Features
 
@@ -139,7 +139,7 @@ const fn = generateFunctionDefinition()
   - ❌ `floor()`, `ceil()`, `fract()`, `mod()`
   - ❌ `reflect()`, `refract()`, `distance()`, `faceforward()`
 - ❌ Uniform blocks / `layout(std140)`
-- 🚧 Assignment statements (`a = b`) — compiler + `assignment()` node exist, but `assignment()` is not exported from `index.ts` yet
+- ✅ Assignment statements (`a = b`) — `assignment()` node exported from `index.ts` and supported by the compiler
 - ✅ Return statements (jump `return_` and value return from generator finalization)
 - 🚧 Conditional statements — `if_` implemented; `else` / `else if` branches not yet represented
 - ✅ Loop statements (`for`, `while`, `do-while`)
@@ -148,10 +148,10 @@ const fn = generateFunctionDefinition()
 ## Statement Nodes (for shader body)
 
 - ✅ Statement node types (variables, scopes, control flow, jumps)
-- ❌ Expression statements
-- 🚧 Assignment statements (`assignment()` node exists, not exported yet)
+- ✅ Expression statements (`expressionStatement(expression)`)
+- ✅ Assignment statements (`assignment({ left, right })` exported from `index.ts`)
 - ✅ Return statements
-- ❌ Function calls
+- ✅ Function calls (`call(fn, ...args)` / `call("name", ...args)`) — usable as expressions or statements; function definitions support `.as(name)` and typed argument lists
 
 ## Tests (`tests/`)
 
@@ -168,5 +168,7 @@ const fn = generateFunctionDefinition()
 - ✅ `tests/structures/matrix4x2.test.ts` — `matrix4x2()` factory from `vec2` rows and scalars
 - ✅ `tests/structures/matrix4x3.test.ts` — `matrix4x3()` factory from `vec3` rows and scalars
 - ✅ `tests/builder/scope.test.ts` — scope node tests
-- ❌ Add compiler output tests (snapshot tests for generated GLSL)
-- ❌ Add builder integration tests (full shader generation)
+- ✅ `tests/builder/assignment.test.ts` — call, expression statement, assignment nodes and function naming
+- ✅ `tests/compiler/statements.test.ts` — compiled GLSL output for assignments, expression statements, and function calls (GLSL 1.00 & 3.00)
+- ❌ Add comprehensive compiler output tests (snapshot tests for generated GLSL)
+- ❌ Add comprehensive builder integration tests (full shader generation)
