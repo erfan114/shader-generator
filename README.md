@@ -77,8 +77,8 @@ const builder = Builder.from_generator(function* () {
   // …more nodes: uniforms, inputs, outputs, operations, …
 });
 
-// Selects the target compiler — not yet implemented, throws NotImplementedError today:
-builder.compile(compiler); // → GLSL ES 1.00
+// Selects the target compiler and returns GLSL source:
+const source = builder.compile(GLSL100Compiler); // → GLSL ES 1.00 source
 ```
 
 Operations follow the same pattern: each is a factory returning a node, so they compose
@@ -151,16 +151,19 @@ The library is under active development. Here's what's implemented today:
 | **GLSL Type Registry**    | Complete `DATATYPE` enum (scalars, vectors, matrices, samplers)                                    |
 | **Vector/Matrix Helpers** | `vec2`, `vec3`, `vec4`, `matrix2`…`matrix4x3` constructors with flexible overloads                 |
 | **Name Generator**        | Unique hex-prefixed name generation (`createNameGenerator()`)                                      |
-| **Compiler Factory**      | `createCompiler()` with context + emit function                                                    |
-| **GLSL 1.00 Compiler**    | Partial — emits declarations for `uniform`, `input` (`attribute`), `output` (`varying`)            |
+| **Compiler Factory**      | `createCompiler()` with parser registry, emitter and compiler handlers                               |
+| **GLSL 1.00 Compiler**    | Emits declarations, function bodies, variables, expressions, assignments and control flow            |
+| **GLSL 3.00 Compiler**    | Emits the same core GLSL constructs using `in`/`out` keywords and the 3.00 datatype map              |
+| **Builder.compile()**     | Delegates to the selected compiler and returns the generated GLSL source                             |
 
 ### 🚧 Partially Implemented / Placeholders
 
 | Feature                                | Status                                                                         |
 | -------------------------------------- | ------------------------------------------------------------------------------ |
-| **Builder.compile()**                  | Accepts compiler but delegation is minimal; full IR traversal not yet wired    |
-| **GLSL 3.00 Compiler**                 | Stub only — throws `NotImplementedError`                                       |
 | **Operation Runtime Validation**       | Type promotion works at compile-time; runtime operand validation not yet added |
+| **Conditional else / else-if**         | `if_` is supported, but there is no `else` branch node yet                     |
+| **Assignment Node API Export**         | Assignment compiler support exists, but `assignment()` is not yet exported from the package entry point |
+| **GLSL 1.00 Emulation**                | GLSL 3.00-only types/datatypes have mappings, but behavioral emulation for GLSL 1.00 is not complete |
 | **Struct Types**                       | Types exist in registry but no node factories                                  |
 | **Array Types**                        | Not yet supported                                                              |
 | **Precision/Interpolation Qualifiers** | Not yet supported                                                              |
@@ -168,6 +171,8 @@ The library is under active development. Here's what's implemented today:
 
 ### ❌ Not Started
 
+- `#version` directive / shader preamble emission
+- `const` declarations, uniform blocks and GLSL `struct` definitions
 - Runtime layer (WebGL binding)
 - Compiler output tests (snapshot tests)
 - Builder integration tests (full shader → GLSL)
@@ -313,7 +318,9 @@ const builder = Builder.from_generator(function* () {
   // The builder collects these nodes
 });
 
-// Later: compile with a compiler (GLSL100Compiler currently emits declarations)
+// Compile with any target compiler
+const glsl1 = builder.compile(GLSL100Compiler);
+const glsl3 = builder.compile(GLSL300Compiler);
 ```
 
 #### Arithmetic with Type Promotion
@@ -368,12 +375,12 @@ const builder = Builder.from_generator(function* () {
   const uThreshold = yield* uniform({ type: DATATYPE.FLOAT }).as("uThreshold");
   const vUv = yield* input({ type: DATATYPE.VEC2 }).as("vUv");
 
-  yield* if_(
-    gt(value({ type: DATATYPE.FLOAT, data: 0.5 }), uThreshold),
-    function* () {
+  yield* if_({
+    expression: gt(value({ type: DATATYPE.FLOAT, data: 0.5 }), uThreshold),
+    body: function* () {
       // body nodes
     },
-  );
+  });
 });
 ```
 
@@ -441,15 +448,12 @@ const builder = Builder.from_generator(function* () {
         const brightened = yield* multiply(color, time);
 
         // Conditional
-        yield* if_(
-          gt(vUv.x, value({ type: DATATYPE.FLOAT, data: 0.5 })),
-          function* () {
+        yield* if_({
+          expression: gt(vUv.x, value({ type: DATATYPE.FLOAT, data: 0.5 })),
+          body: function* () {
             // if body
           },
-        );
-
-        // Final output assignment (when assignment statements are implemented)
-        // yield* fragColor.assign(vec4(brightened, 1.0));
+        });
       });
     },
   );
@@ -490,12 +494,16 @@ src/
 │       ├── comparison/      ← eq, neq, lt, lte, gt, gte
 │       └── operations/      ← add, subtract, multiply, divide, modulo
 ├── compiler/
-│   ├── compiler.ts          ← createCompiler factory
+│   ├── compiler.ts          ← createCompiler factory, parser registry & emitter requests
+│   ├── parser.ts            ← Parser types for statement nodes
 │   ├── context.ts           ← CompilerContext type
 │   ├── emitter.ts           ← SourceEmitter
 │   ├── names.ts             ← CompilerNames (unique name tracking)
-│   ├── GLSL100.compiler.ts  ← GLSL ES 1.00 compiler (partial)
-│   └── GLSL300.compiler.ts  ← GLSL ES 3.00 compiler (stub)
+│   ├── keyword.ts           ← Keyword parsing types (`input`/`output`)
+│   ├── helpers/
+│   │   └── function.helper.ts ← Function header generation & generator execution
+│   ├── GLSL100.compiler.ts  ← GLSL ES 1.00 compiler (attribute/varying mappings)
+│   └── GLSL300.compiler.ts  ← GLSL ES 3.00 compiler (in/out mappings)
 ├── structures/
 │   ├── vec2.structure.ts    ← vec2, Vec2
 │   ├── vec3.structure.ts    ← vec3, Vec3

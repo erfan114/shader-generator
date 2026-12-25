@@ -13,7 +13,7 @@ Legend:
 - ✅ `BuilderGenerator` type — `() => Generator<BuilderNode>`
 - ✅ `Builder.from_generator(generator)` static method
 - ✅ `Builder` private constructor (takes `BuilderGenerator`)
-- 🚧 `compile(compiler: Compiler): string` — currently delegates to compiler but full IR traversal not yet wired
+- ✅ `compile(compiler: Compiler): string` — delegates to compiler; full IR traversal wired through compiler parser/emitter
 
 ## Node Base (`src/builder/node.ts`)
 
@@ -114,16 +114,17 @@ const fn = generateFunctionDefinition()
 
 ## Compiler (`src/compiler/`)
 
-- ✅ `createCompiler()` factory (context + emit function)
+- ✅ `createCompiler()` factory (context + parser registry + emitter)
 - ✅ `Compiler` type with `compile(nodes): string`
-- ✅ GLSL 1.00 compiler (`GLSL100Compiler`) — emits declarations for uniforms/inputs/outputs
-- 🚧 GLSL 3.00 compiler (`GLSL300Compiler`) — stub only, throws `NotImplementedError` in datatypeParser and emit
-- 🚧 Parser functions — many throw `NotImplementedError` (variable assignment, control flow, operations, etc.)
-- ❌ GLSL type name mapping for all `DATATYPE` values (1.00 has partial, 3.00 has none)
-- ❌ Emit source code for: function bodies, variable declarations with assignments, operations, control flow (if/for/while/switch), jump statements, assignments, return statements
+- ✅ GLSL 1.00 compiler (`GLSL100Compiler`) — full core codegen with `attribute`/`varying` keywords
+- ✅ GLSL 3.00 compiler (`GLSL300Compiler`) — full core codegen with `in`/`out` keywords
+- ✅ Parser functions — declarations, variables, expressions, assignments, control flow, jumps, scopes, functions
+- ✅ GLSL type name mapping for all `DATATYPE` values in both 1.00 and 3.00 compilers
+- ✅ Emit source code for: function bodies, variable declarations with assignments, operations, control flow (if/for/while/do/switch), jump statements, assignments, return statements
 
 ## Additional GLSL Features
 
+- ❌ `#version` directive / shader preamble emission
 - ❌ Precision qualifiers (`highp`, `mediump`, `lowp`)
 - ❌ Interpolation qualifiers (`flat`, `smooth`, `centroid`)
 - ❌ Array types (`float[4]`)
@@ -138,18 +139,18 @@ const fn = generateFunctionDefinition()
   - ❌ `floor()`, `ceil()`, `fract()`, `mod()`
   - ❌ `reflect()`, `refract()`, `distance()`, `faceforward()`
 - ❌ Uniform blocks / `layout(std140)`
-- ❌ Assignment statements (`a = b`)
-- ❌ Return statements
-- ❌ Conditional statements (`if`, `else`, `else if`)
-- ❌ Loop statements (`for`, `while`, `do-while`)
-- ❌ `break`, `continue`, `discard`
+- 🚧 Assignment statements (`a = b`) — compiler + `assignment()` node exist, but `assignment()` is not exported from `index.ts` yet
+- ✅ Return statements (jump `return_` and value return from generator finalization)
+- 🚧 Conditional statements — `if_` implemented; `else` / `else if` branches not yet represented
+- ✅ Loop statements (`for`, `while`, `do-while`)
+- ✅ `break`, `continue`, `discard`
 
 ## Statement Nodes (for shader body)
 
-- ❌ Statement node types
+- ✅ Statement node types (variables, scopes, control flow, jumps)
 - ❌ Expression statements
-- ❌ Assignment statements
-- ❌ Return statements
+- 🚧 Assignment statements (`assignment()` node exists, not exported yet)
+- ✅ Return statements
 - ❌ Function calls
 
 ## Tests (`tests/`)

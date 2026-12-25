@@ -39,7 +39,7 @@ flowchart LR;
 > The diagram above describes the **target architecture**. The current state:
 >
 > - ✅ **Builder layer**: ~80% complete — generator wrapping, node system, all core nodes, operations, control flow, type promotion
-> - 🚧 **Compiler layer**: ~15% complete — factory exists, GLSL 1.00 compiler emits declarations for uniforms/inputs/outputs, GLSL 3.00 is a stub
+> - ✅ **Compiler layer**: core implementation complete — parser registry, expression/statement emission, GLSL 1.00 and 3.00 compilers; advanced GLSL features (arrays, structs, qualifiers, built-ins) and snapshot tests remain
 > - ❌ **Runtime layer**: Not started
 
 ---
@@ -81,12 +81,17 @@ src/
 │               ├── additive.type.ts       ← AdditiveDatatype + AdditiveCombination<L,R>
 │               └── multiplicative.type.ts ← MultiplicativeDatatype + MultiplicativeCombination<L,R>
 ├── compiler/
-│   ├── compiler.ts          ← createCompiler factory (context + emit function)
-│   ├── context.ts           ← CompilerContext type (datatypeParser)
-│   ├── emitter.ts           ← SourceEmitter (line-based source generation)
-│   ├── names.ts             ← CompilerNames (unique name tracking)
-│   ├── GLSL100.compiler.ts  ← GLSL ES 1.00 compiler (emits attribute/varying/uniform) 🚧
-│   └── GLSL300.compiler.ts  ← GLSL ES 3.00 compiler (stub, throws NotImplementedError) ❌
+│   ├── compiler.ts          ← createCompiler factory, parser registry, expression/statement codegen
+│   ├── parser.ts            ← Parser type for statement nodes
+│   ├── context.ts           ← CompilerContext type
+│   ├── emitter.ts           ← SourceEmitter
+│   ├── names.ts             ← CompilerNames (unique name generation/tracking)
+│   ├── keyword.ts           ← KEYWORD type & compiler keyword map
+│   ├── common.ts            ← DatatypeMap types
+│   ├── dependency.ts        ← Dependency and Dependent types
+│   ├── helpers/function.helper.ts ← function header and generator execution helpers
+│   ├── GLSL100.compiler.ts  ← GLSL ES 1.00 compiler (attribute/varying, 1.00 datatype map) ✅
+│   └── GLSL300.compiler.ts  ← GLSL ES 3.00 compiler (in/out, 3.00 datatype map) ✅
 ├── structures/
 │   ├── vec2.structure.ts    ← vec2, Vec2<T>, isVec2
 │   ├── vec3.structure.ts    ← vec3, Vec3<T>, isVec3
@@ -158,7 +163,7 @@ const builder = Builder.from_generator(function* () {
   );
 });
 
-const source = builder.compile(GLSL100Compiler); // Currently emits declarations only
+const source = builder.compile(GLSL100Compiler); // Compiles the shader to GLSL ES 1.00 source
 ```
 
 `Builder.from_generator()`:
@@ -301,80 +306,75 @@ Example: `AdditiveCombination<FLOAT, VEC3>` resolves to `VEC3` at compile time. 
 
 ### Compiler Factory
 
-`createCompiler()` (`src/compiler/compiler.ts`) takes a context and emit function:
+`createCompiler()` (`src/compiler/compiler.ts`) builds a compiler from keyword and datatype handlers. A single `CompilerContext` holds the parser registry, name tracker and handler wrappers:
 
 ```ts
 export type CompilerFactoryOptions = {
-  context: CompilerContext; // { datatypeParser: (dt) => string }
-  emit: (props: { nodes; emitter; names; context }) => string;
+  handlers: CompilerContextHandlers;
 };
 
 export function createCompiler(options: CompilerFactoryOptions): Compiler {
+  const context: CompilerContext = {
+    parser: PARSER,
+    parseKeyword: options.handlers.keywordParser,
+    parseDatatype: (datatype) =>
+      options.handlers.datatypeParser(datatype).value,
+    names: new CompilerNames(),
+  };
+
   return {
-    compile: (nodes) =>
-      options.emit({
-        emitter: new SourceEmitter(),
-        names: new CompilerNames(),
-        nodes,
-        context: options.context,
-      }),
+    compile: (nodes) => {
+      const emitter = new SourceEmitter();
+      for (const node of nodes) {
+        emitter.process(generateEmitterRequest(node).request);
+      }
+      return emitter.toString();
+    },
   };
 }
 ```
 
+`compile()` walks the top-level `BuilderNodes`, parses each node into `SourceEmitterRequest`s (`line`, `block`, `append`), feeds them to the indentation-aware `SourceEmitter`, and returns the final GLSL string. The shared `PARSER` implementation in `compiler.ts` handles:
+
+- declarations: `input`, `output`, `uniform`, `function` (including `main`)
+- statements: variable declarations/initializers, `scope`, `assignment`
+- expressions: literals for scalars/vectors/matrices, variable/argument references, arithmetic (`+ - * / %`), logical (`&& || !`), comparisons (`== != < <= > >=`), assignment expressions
+- control flow: `if`, `for` (with loop-variable injection), `while`, `do ... while`, `switch/case/default`
+- jumps: `break`, `continue`, `discard`, `return` (plus value returns from generator finalizers)
+
 ### GLSL 1.00 Compiler (`GLSL100Compiler`)
 
-Partially implemented — emits declarations for global nodes:
+Fully wired to the shared parser with the GLSL 1.00 keyword and datatype maps:
 
 ```ts
-// src/compiler/GLSL100.compiler.ts
 export const GLSL100Compiler = createCompiler({
-  context: {
-    datatypeParser: (dt) => {
-      /* maps DATATYPE → GLSL string */
-    },
-  },
-  emit: ({ nodes, emitter, names, context }) => {
-    for (const node of nodes) {
-      switch (node.kind) {
-        case "input":
-          emitter.line(
-            `attribute ${context.datatypeParser(node.data.type)} ${names.getName(node)}`,
-          );
-          break;
-        case "output":
-          emitter.line(
-            `varying ${context.datatypeParser(node.data.type)} ${names.getName(node)}`,
-          );
-          break;
-        case "uniform":
-          emitter.line(
-            `uniform ${context.datatypeParser(node.data.type)} ${names.getName(node)}`,
-          );
-          break;
-      }
-    }
-    return emitter.toString();
+  handlers: {
+    keywordParser: (keyword) => GLSL100_KEYWORD_MAP[keyword],
+    datatypeParser: (datatype) => GLSL100_DATATYPE_MAP[datatype],
   },
 });
 ```
 
-**Supported**: `uniform` → `uniform`, `input` → `attribute`, `output` → `varying`
-**Missing**: Function bodies, variable declarations, operations, control flow, assignments, return statements, main function emission.
+- `input` → `attribute`, `output` → `varying`
+- datatype names use the GLSL 1.00 map (`float`, `vec2`, `mat4`, `sampler2D`, …), including mappings for types that only exist in GLSL ES 3.00
 
 ### GLSL 3.00 Compiler (`GLSL300Compiler`)
 
-Stub only — throws `NotImplementedError` in `datatypeParser` and `emit`.
+Uses the same parser and emitter with the GLSL ES 3.00 maps:
+
+- `input` → `in`, `output` → `out`
+- datatype names use the 3.00 map (`uint`, `uvec2`, `mat2x3`, `sampler3D`, `isampler2D`, …)
 
 ### What's Missing in Compiler Layer
 
-- Complete GLSL type-name map for all `DATATYPE` values (1.00 has partial, 3.00 has none)
-- GLSL ES 1.00 vs 3.00 codegen paths (`attribute`/`varying` vs `in`/`out`, `texture2D` vs `texture`, etc.)
-- Node traversal/visitor for function bodies, scopes, variables, operations
-- Source emission for: assignments, returns, conditionals (`if`), loops (`for`/`while`/`do`), `switch`, jump statements
-- Built-in function emission
-- Precision qualifiers (`highp`, `mediump`, `lowp`)
-- Uniform blocks / `layout(std140)`
+- `#version` / shader preamble emission
+- `else` / `else if` branches (only plain `if_` is represented)
+- Precision and interpolation qualifiers (`highp`, `mediump`, `lowp`, `flat`, `smooth`, `centroid`)
+- Array types, `struct` definitions, `const` declarations and uniform blocks / `layout(std140)`
+- Built-in function wrappers (`texture()` / `texture2D()`, `normalize()`, `dot()`, `sin()`, …)
+- Runtime operand validation for operations
+- Behavioral emulation/transformation of GLSL 3.00-only features for GLSL 1.00 targets
+- Compiler output/snapshot tests and full builder integration tests
 
 ---
 
