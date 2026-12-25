@@ -371,12 +371,21 @@ export const GLSL100Compiler = createCompiler({
   handlers: {
     keywordParser: (keyword) => GLSL100_KEYWORD_MAP[keyword],
     datatypeParser: (datatype) => GLSL100_DATATYPE_MAP[datatype],
+    scalarFormatter: formatGlsl100Scalar,
+    valueFormatter: formatGlsl100Value,
+    binaryOperationFormatter: formatGlsl100BinaryOperation,
   },
 });
 ```
 
 - `input` → `attribute`, `output` → `varying`
-- datatype names use the GLSL 1.00 map (`float`, `vec2`, `mat4`, `sampler2D`, …), including mappings for types that only exist in GLSL ES 3.00
+- datatype names use the GLSL 1.00 map (`float`, `vec2`, `mat4`, `sampler2D`, …)
+- `src/compiler/GLSL100.emulation.ts` provides the GLSL 1.00 lowering helpers:
+  - `uint` / `uvec2-4` → `int` / `ivec2-4`, stripping unsigned literal suffixes (unsigned overflow and bit semantics are lost)
+  - non-square matrices → generated `sg_MatCxR` structs with `vecR` column fields and dependency-collected helpers for `+ - * /` with scalars and matching matrices plus `==` / `!=`
+  - `sampler3D` / integer 2D samplers → `sampler2D`; integer cube samplers → `samplerCube`
+  - integer `%` → generated remainder helpers; mixed `int`/`float` expressions gain explicit conversions because GLSL 1.00 has no implicit int-to-float promotion
+- generated helper/struct dependencies are deduplicated and emitted once before shader code
 
 ### GLSL 3.00 Compiler (`GLSL300Compiler`)
 
@@ -389,10 +398,10 @@ Uses the same parser and emitter with the GLSL ES 3.00 maps:
 
 - `#version` / shader preamble emission
 - Precision and interpolation qualifiers (`highp`, `mediump`, `lowp`, `flat`, `smooth`, `centroid`)
-- Array types, `struct` definitions, `const` declarations and uniform blocks / `layout(std140)`
+- Array types, user-defined `struct` definitions, `const` declarations and uniform blocks / `layout(std140)` (non-square matrix emulation emits internal generated structs)
 - Built-in function wrappers (`texture()` / `texture2D()`, `normalize()`, `dot()`, `sin()`, …)
 - Runtime operand validation for operations
-- Behavioral emulation/transformation of GLSL 3.00-only features for GLSL 1.00 targets
+- GLSL 1.00 lowering for remaining GLSL 3.00-only syntax such as `switch`
 - Compiler output/snapshot tests and full builder integration tests
 
 ---
@@ -437,6 +446,7 @@ Project uses `vitest` (`npm test`). Tests under `tests/`:
 | `tests/builder/main.test.ts`           | `main()` node                             | ✅                              |
 | `tests/builder/control-flow/*.test.ts` | `if_`, `for_`, `while_`, `do_`, `switch_` | ✅ (4-5 tests each)             |
 | `tests/structures/*.test.ts`           | `matrix2`...`matrix4x3` factories         | ✅                              |
+| `tests/compiler/glsl100-emulation.test.ts` | GLSL 1.00 datatype lowering and generated helpers | ✅                         |
 
 **Gaps**: No compiler output/snapshot tests, no builder integration tests (full shader → GLSL), no type-promotion unit tests.
 

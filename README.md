@@ -154,6 +154,7 @@ The library is under active development. Here's what's implemented today:
 | **Name Generator**        | Unique hex-prefixed name generation (`createNameGenerator()`)                                      |
 | **Compiler Factory**      | `createCompiler()` with parser registry, emitter and compiler handlers                               |
 | **GLSL 1.00 Compiler**    | Emits declarations, function bodies, variables, expressions, assignments and control flow            |
+| **GLSL 1.00 Emulation**   | Lowers GLSL 3.00-only datatypes (`uint`/`uvec*`, non-square matrices, extra samplers, integer `%`) to valid GLSL 1.00 output |
 | **GLSL 3.00 Compiler**    | Emits the same core GLSL constructs using `in`/`out` keywords and the 3.00 datatype map              |
 | **Builder.compile()**     | Delegates to the selected compiler and returns the generated GLSL source                             |
 
@@ -162,8 +163,7 @@ The library is under active development. Here's what's implemented today:
 | Feature                                | Status                                                                         |
 | -------------------------------------- | ------------------------------------------------------------------------------ |
 | **Operation Runtime Validation**       | Type promotion works at compile-time; runtime operand validation not yet added |
-| **GLSL 1.00 Emulation**                | GLSL 3.00-only types/datatypes have mappings, but behavioral emulation for GLSL 1.00 is not complete |
-| **Struct Types**                       | Not yet supported — no struct datatype or node factory                          |
+| **Struct Types**                       | Not yet supported — no struct datatype or node factory (non-square matrix emulation uses generated internal structs) |
 | **Array Types**                        | Not yet supported                                                              |
 | **Precision/Interpolation Qualifiers** | Not yet supported                                                              |
 | **Built-in Function Wrappers**         | Not yet implemented (`texture()`, `normalize()`, `dot()`, etc.)                |
@@ -226,7 +226,15 @@ Shader Definition ──┤
                     └── GLSL ES 3.00
 ```
 
-Some GLSL ES 3.00 features may need to be emulated or transformed when targeting GLSL ES 1.00.
+When targeting GLSL ES 1.00, the compiler lowers the supported GLSL ES 3.00-only datatypes automatically:
+
+- **Unsigned integers:** `uint` / `uvec2-4` compile to `int` / `ivec2-4` with `u` literal suffixes stripped. Unsigned overflow, wraparound and bit-level semantics are not preserved.
+- **Non-square matrices:** `mat2x3`, `mat2x4`, `mat3x2`, `mat3x4`, `mat4x2` and `mat4x3` compile to generated `sg_MatCxR` structs (one `vecR` column field per matrix column). Dependency-collected helper functions provide construction, arithmetic with scalars and matching matrix types, and equality comparisons.
+- **Unsupported samplers:** `sampler3D`, `isampler2D` and `usampler2D` fall back to `sampler2D`; `isamplerCube` and `usamplerCube` fall back to `samplerCube`. Sampling semantics for the original sampler kind are not preserved.
+- **Integer modulo:** `%` on integer scalars/vectors (including lowered unsigned types) becomes a generated helper function. Floating-point `%` is rejected because GLSL ES 3.00 does not define it.
+- **Other 3.00 syntax:** Lowering of remaining constructs such as `switch` is tracked separately.
+
+Helper and struct dependencies are emitted once per compile before the shader code that uses them.
 
 ## API Reference
 

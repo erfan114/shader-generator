@@ -126,11 +126,16 @@ const fn = generateFunctionDefinition()
 ## Additional GLSL Features
 
 - ❌ `#version` directive / shader preamble emission
-- ❌ GLSL 1.00 behavioral emulation for GLSL 3.00-only types/features (current 1.00 map emits placeholder names such as `U32` / `UVec2`)
+- ✅ GLSL 1.00 behavioral emulation for GLSL 3.00-only datatypes
+  - `uint` / `uvec2-4` lowered to `int` / `ivec2-4` with unsigned literal suffixes stripped (unsigned overflow/bit semantics are not preserved)
+  - non-square matrices emitted as generated `sg_MatCxR` structs with constructor/dependency helpers for `+ - * /` with scalars and matching matrices, plus `==` / `!=`
+  - unsupported samplers lowered to the closest GLSL 1.00 sampler (`sampler2D` / `samplerCube`)
+  - integer `%` lowered to a generated helper function; floating-point `%` remains rejected
+- ❌ GLSL 1.00 lowering for remaining GLSL 3.00-only syntax/features such as `switch`
 - ❌ Precision qualifiers (`highp`, `mediump`, `lowp`)
 - ❌ Interpolation qualifiers (`flat`, `smooth`, `centroid`)
 - ❌ Array types (`float[4]`)
-- ❌ Struct definitions
+- ❌ User-defined struct definitions (non-square matrix emulation generates internal structs only)
 - ❌ `const` declarations
 - ❌ Built-in function wrappers
   - ❌ `texture2D()` / `texture()`
@@ -174,5 +179,6 @@ const fn = generateFunctionDefinition()
 - ✅ `tests/builder/assignment.test.ts` — call, expression statement, assignment nodes and function naming
 - ✅ `tests/compiler/statements.test.ts` — compiled GLSL output for assignments, expression statements, and function calls (GLSL 1.00 & 3.00)
 - ✅ `tests/compiler/dependencies.test.ts` — parser/datatype dependency emission, deduplication and per-compile reset
+- ✅ `tests/compiler/glsl100-emulation.test.ts` — GLSL 1.00 datatype lowering, generated matrix/sampler/modulo dependencies and error paths
 - ❌ Add comprehensive compiler output tests (snapshot tests for generated GLSL)
 - ❌ Add comprehensive builder integration tests (full shader generation)
