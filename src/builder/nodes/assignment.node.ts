@@ -1,5 +1,5 @@
 import type { Datatype } from "@/types.js";
-import type { BuilderNode } from "../node.js";
+import { type BuilderNode, builderNode } from "../node.js";
 
 export const ASSIGNMENT_KIND = "assignment";
 
@@ -33,7 +33,7 @@ export type AssignmentNode = BuilderNode<
  * @returns A new assignment node.
  */
 export function assignment(options: AssignmentNodeOptions): AssignmentNode {
-  return builderNode<AssignmentNodeOptions["left"]["kind"], AssignmentNodeOptions>({
+  return builderNode<typeof ASSIGNMENT_KIND, AssignmentNodeOptions, unknown>({
     kind: ASSIGNMENT_KIND,
     data: options,
   });
