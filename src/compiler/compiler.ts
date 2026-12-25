@@ -25,8 +25,13 @@ import {
   type SourceEmitterRequests,
 } from "./emitter.js";
 import { CompilerNames } from "./names.js";
+import { DependencyCollector } from "./dependency.js";
 import { KEYWORD } from "./keyword.js";
-import type { Parser, ParserFunction } from "./parser.js";
+import type {
+  Parser,
+  ParserFunction,
+  ParserFunctionReturn,
+} from "./parser.js";
 import {
   createFunctionHeader,
   runFunctionNode,
@@ -35,6 +40,7 @@ import {
 
 export type CompilerFactoryOptions = {
   handlers: CompilerContextHandlers;
+  parser?: Partial<Parser>;
 };
 
 type CompileArgs = [nodes: BuilderNodes];
@@ -241,10 +247,10 @@ function parseExpression(context: CompilerContext, node: BuilderNode): string {
 }
 
 // * STATEMENT HELPERS
-function compileStatement(
+function runParser(
   context: CompilerContext,
   node: BuilderNode,
-): SourceEmitterRequests {
+): ParserFunctionReturn {
   const parsers = context.parser as unknown as Record<
     string,
     ParserFunction<BuilderNode> | undefined
@@ -255,7 +261,18 @@ function compileStatement(
     throw new Error(`Unhandled node: ${node.kind}`);
   }
 
-  return parser(context, node).request;
+  const result = parser(context, node);
+
+  context.dependencies.add(result.depends);
+
+  return result;
+}
+
+function compileStatement(
+  context: CompilerContext,
+  node: BuilderNode,
+): SourceEmitterRequests {
+  return runParser(context, node).request;
 }
 
 function compileNodes(
@@ -552,52 +569,44 @@ const PARSER: Parser = {
 };
 
 export function createCompiler(options: CompilerFactoryOptions): Compiler {
+  const dependencies = new DependencyCollector();
+
   const context: CompilerContext = {
-    parser: PARSER,
+    parser: { ...PARSER, ...(options.parser ?? {}) },
     parseKeyword: options.handlers.keywordParser,
     parseDatatype: (datatype) => {
-      // TODO: Handle dependencies
-      const { value } = options.handlers.datatypeParser(datatype);
+      const parsed = options.handlers.datatypeParser(datatype);
 
-      return value;
+      dependencies.add(parsed.depends);
+
+      return parsed.value;
     },
     names: new CompilerNames(),
+    dependencies,
   };
 
   const generateEmitterRequest = (node: BuilderNodes[number]) => {
-    switch (node.kind) {
-      case "input": {
-        return context.parser.input(context, node);
-      }
-
-      case "output": {
-        return context.parser.output(context, node);
-      }
-
-      case "uniform": {
-        return context.parser.uniform(context, node);
-      }
-
-      case "function": {
-        return context.parser.function(context, node);
-      }
-
-      default: {
-        throw new Error(`Unhandled node: ${node satisfies never}`);
-      }
-    }
+    return runParser(context, node).request;
   };
 
   return {
     compile: (nodes) => {
       const emitter = new SourceEmitter();
+      const requests: SourceEmitterRequests = [];
 
+      dependencies.clear();
+
+      // Generate every request first so dependencies discovered anywhere in
+      // the shader can be emitted once before the code that relies on them.
       for (const node of nodes) {
-        // TODO: Handle dependencies
-        const { request } = generateEmitterRequest(node);
-
-        emitter.process(request);
+        requests.push(...generateEmitterRequest(node));
       }
+
+      for (const dependency of dependencies.collect()) {
+        emitter.process(dependency.requests);
+      }
+
+      emitter.process(requests);
 
       return emitter.toString();
     },

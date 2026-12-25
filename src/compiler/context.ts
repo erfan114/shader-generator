@@ -3,6 +3,7 @@ import type { CompilerNames } from "./names.js";
 import type { Parser } from "./parser.js";
 import type { DatatypeMapValue } from "./common.js";
 import type { CompilerKeywords } from "./keyword.js";
+import type { DependencyCollector } from "./dependency.js";
 
 export type CompilerContextHandlers = {
   datatypeParser: (datatype: Datatype) => DatatypeMapValue;
@@ -15,6 +16,7 @@ export type CompilerContextOptions = {
 
 export type CompilerContext = CompilerContextOptions & {
   names: CompilerNames;
+  dependencies: DependencyCollector;
   parseDatatype: (datatype: Datatype) => DatatypeMapValue["value"];
   parseKeyword: (keyword: CompilerKeywords) => string;
 };
